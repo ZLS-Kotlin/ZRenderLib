@@ -2,40 +2,24 @@ package org.zephy.zrenderlib
 
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Options
+import org.zephy.zcore.ZCore
 
-object ZRenderLib : ClientModInitializer {
+object ZRenderLib {
     const val MOD_ID = "zrenderlib"
     internal val images = mutableListOf<Image>()
-
-    override fun onInitializeClient() {
-        ClientTickEvents.START_CLIENT_TICK.register {
-            synchronized(tasks) {
-                tasks.removeAll {
-                    if (it.delay-- <= 0) {
-                        getMinecraft().submit(it.callback)
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-        }
-    }
 
     private val tasks = mutableListOf<Task>()
 
     class Task(var delay: Int, val callback: () -> Unit)
 
     @JvmStatic
-    fun getMinecraft(): Minecraft = Minecraft.getInstance()
+    fun getMinecraft(): Minecraft = ZCore.getMinecraft()
 
     @JvmStatic
-    fun getSettings(): Options = getMinecraft().options
+    fun getSettings(): Options = ZCore.getSettings()
 
     @JvmStatic
-    fun getTime(): Long {
-        return System.nanoTime() / 1_000_000
-    }
+    fun getTime(): Long = ZCore.getTime()
 
     private var guiScaleValue: Int
         get() = getSettings().guiScale().get()
@@ -61,34 +45,6 @@ object ZRenderLib : ClientModInitializer {
     @JvmStatic
     @JvmOverloads
     fun scheduleTask(delay: Int = 0, callback: () -> Unit) {
-        addTask(delay, callback)
-    }
-
-    fun addTask(delay: Int, callback: () -> Unit) {
-        synchronized(tasks) {
-            tasks.add(Task(delay, callback))
-        }
-    }
-
-    //#if MC>=12110
-    fun <T> synchronizedTask(task: () -> T): T {
-        val mc = getMinecraft()
-        if (mc.isSameThread) {
-            return task()
-        }
-
-        val latch = java.util.concurrent.CountDownLatch(1)
-        var result: T? = null
-
-        mc.execute {
-            try {
-                result = task()
-            } finally {
-                latch.countDown()
-            }
-        }
-
-        latch.await()
-        return result!!
+        ZCore.scheduleTask(delay, callback)
     }
 }

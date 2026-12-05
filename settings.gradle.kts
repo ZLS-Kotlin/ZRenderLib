@@ -38,3 +38,11 @@ includeBuild("../ZKeys") {
         }
     }
 }
+
+includeBuild("../ZCore") {
+    dependencySubstitution {
+        versionList.forEach { version ->
+            substitute(module("org.zephy.zcore:$version")).using(project(":$version"))
+        }
+    }
+}

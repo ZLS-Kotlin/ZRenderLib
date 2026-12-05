@@ -1,5 +1,6 @@
 package org.zephy.zrenderlib
 
+import org.zephy.zcore.LRUCacheMap
 import net.minecraft.network.chat.Component
 import net.minecraft.client.renderer.texture.DynamicTexture
 import org.zephy.zrenderlib.renderstates.GUIRenderState

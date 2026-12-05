@@ -24,6 +24,8 @@ configurations.all {
 dependencies {
     modCompileOnly("org.zephy.zkeys:${project.name}:1.0.0") { isTransitive = false }
     include("org.zephy.zkeys:${project.name}:1.0.0") { isTransitive = false }
+    modCompileOnly("org.zephy.zcore:${project.name}:1.0.0") { isTransitive = false }
+    include("org.zephy.zcore:${project.name}:1.0.0") { isTransitive = false }
 }
 
 tasks {

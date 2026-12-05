@@ -288,7 +288,7 @@ object RenderUtils {
 
     @JvmStatic
     fun getStringWidth(text: Component): Int {
-        return ZRenderLib.synchronizedTask {
+        return ZCore.synchronizedTask {
             //#if MC<26.3
             //$$getTextRenderer().width(text)
             //#else
@@ -959,9 +959,7 @@ object RenderUtils {
     }
 
     @JvmStatic
-    fun addColor(message: String?): String {
-        return message.toString().replace("(?<!\\\\)&(?![^0-9a-fk-or]|$)".toRegex(), "\u00a7")
-    }
+    fun addColor(message: String?): String = org.zephy.zcore.TextUtils.addColor(message)
 
     data class WorldPositionVertex(
         val x: Float,
@@ -979,7 +977,7 @@ object RenderUtils {
 
     @JvmStatic
     fun splitText(text: Component, maxWidth: Int): TextLines {
-        return ZRenderLib.synchronizedTask {
+        return ZCore.synchronizedTask {
             computeSplitText(text, maxWidth)
         }
     }
