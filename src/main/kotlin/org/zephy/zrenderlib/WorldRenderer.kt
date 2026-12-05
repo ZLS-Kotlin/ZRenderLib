@@ -1,83 +1,20 @@
 package org.zephy.zrenderlib
 
-//#if MC==10809 || MC>=12100
-//#if MC<12100
-//$$import org.lwjgl.opengl.GL11
-//#else
-import java.awt.Color
-import org.joml.Matrix4f
-import net.minecraft.network.chat.Component
+import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.font.TextRenderable
-//#endif
-
-//#if MC>=26.2
-import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.client.renderer.StagedVertexBuffer
 import net.minecraft.client.renderer.rendertype.PreparedRenderType
-import com.mojang.blaze3d.systems.RenderSystem
-import java.util.Optional
-import java.util.OptionalDouble
-//#endif
+import net.minecraft.client.renderer.rendertype.RenderType
+import net.minecraft.network.chat.Component
+import org.joml.Matrix4f
+import java.awt.Color
 
 object WorldRenderer : BaseWorldRenderer() {
     override fun drawString(text: String, xPosition: Float, yPosition: Float, zPosition: Float, color: Long, scale: Float, renderBackground: Boolean, centered: Boolean, textShadow: Boolean, disableDepth: Boolean, maxWidth: Int) {
-        //#if MC<12100
-        //$$val fontRenderer = RenderUtils.getTextRenderer()
-        //$$val renderManager = RenderUtils.renderManager
-        //$$val x = xPosition - renderManager.viewerPosX
-        //$$val y = yPosition - renderManager.viewerPosY
-        //$$val z = zPosition - renderManager.viewerPosZ
-        //$$val xMultiplier = if (ZRenderLib.getMinecraft().gameSettings.thirdPersonView == 2) -1 else 1
-        //$$val adjustedScale = (scale * 0.05).toFloat()
-        //$$val textWidth = fontRenderer.getStringWidth(text)
-        //$$val j = textWidth / 2f
-        //$$RenderUtils.pushMatrix()
-        //$$GL11.glNormal3f(0f, 1f, 0f)
-        //$$if (disableDepth) RenderUtils.disableDepth()
-        //$$RenderUtils
-        //$$    .colorize_01(1f, 1f, 1f, 0.5f)
-        //$$    .disableCull()
-        //$$    .translate(x, y, z)
-        //$$    .rotate(-RenderUtils.renderManager.playerViewY, 0f, 1f, 0f)
-        //$$    .rotate(
-        //$$        RenderUtils.renderManager.playerViewX * xMultiplier,
-        //$$        1f,
-        //$$        0f,
-        //$$        0f,
-        //$$    )
-        //$$    .scale(-adjustedScale, -adjustedScale, adjustedScale)
-        //$$    .disableLighting()
-        //$$    .depthMask(false)
-        //$$    .enableBlend()
-        //$$    .tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0)
-        //$$val xOffset = if (centered) -j else 0f
-        //$$if (renderBackground) {
-        //$$    RenderUtils
-        //$$        .disableTexture2D()
-        //$$        .begin(GL11.GL_QUADS, VertexFormat.POSITION_COLOR)
-        //$$        .colorize_01(0.0f, 0.0f, 0.0f, 0.25f)
-        //$$        .pos(xOffset - 1f, -1f, 0f)
-        //$$        .pos(xOffset - 1f, 8f, 0f)
-        //$$        .pos(xOffset + 1f, 8f, 0f)
-        //$$        .pos(xOffset + 1f, -1f, 0f)
-        //$$        .draw()
-        //$$        .enableTexture2D()
-        //$$}
-        //$$fontRenderer.drawString(
-        //$$    text,
-        //$$    xOffset,
-        //$$    0f,
-        //$$    RenderUtils.ARGBColor.fromLongRGBA(color).getLong().toInt(),
-        //$$    textShadow
-        //$$)
-        //$$RenderUtils.worldEndDraw()
-        //#else
         drawText(Component.literal(text), xPosition, yPosition, zPosition, color, scale, renderBackground, centered, textShadow, disableDepth, maxWidth)
-        //#endif
     }
 
-    //#if MC>=12100
     @JvmStatic
     fun getLineRenderLayer(disableDepth: Boolean) = if (disableDepth) RenderLayers.LINES_ESP() else RenderLayers.LINES()
 
@@ -115,9 +52,6 @@ object WorldRenderer : BaseWorldRenderer() {
         val fontRenderer = RenderUtils.getTextRenderer()
         val camera = RenderUtils.getCamera()
         val cameraPos = RenderUtils.getCameraPos()
-        //#if MC<26.2
-        //$$val vertexConsumers = ZRenderLib.getMinecraft().renderBuffers().bufferSource()
-        //#endif
 
         val adjustedScale = (scale * 0.05).toFloat()
         val xShift = -width / 2
@@ -129,19 +63,13 @@ object WorldRenderer : BaseWorldRenderer() {
             Color(0, 0, 0, 0).rgb
         }
 
-        //#if MC>=26.2
         val displayMode = if (disableDepth) Font.DisplayMode.SEE_THROUGH else Font.DisplayMode.NORMAL
         val stagedVertexBuffer = ZRenderLib.getMinecraft().gameRenderer.renderBuffers().stagedVertexBuffer()
         val draws = mutableMapOf<RenderType, Pair<StagedVertexBuffer.Draw, PreparedRenderType>>()
-        //#endif
 
         RenderUtils.baseStartDraw()
         for (line in lines) {
-            //#if MC<26.2
-            //$$val matrix = Matrix4f()
-            //#else
             val matrix = Matrix4f(RenderUtils.viewMatrix)
-            //#endif
                 .translate(
                     (xPosition - cameraPos.x).toFloat(),
                     (yPosition - cameraPos.y + yOffset * adjustedScale).toFloat(),
@@ -156,20 +84,6 @@ object WorldRenderer : BaseWorldRenderer() {
                 0f
             }
 
-            //#if MC<26.2
-            //$$fontRenderer.drawInBatch(
-            //$$    line,
-            //$$    xShift - centerShift,
-            //$$    yShift + yOffset,
-            //$$    RenderUtils.ARGBColor.fromLongRGBA(color).getLong().toInt(),
-            //$$    textShadow,
-            //$$    matrix,
-            //$$    vertexConsumers,
-            //$$    if (disableDepth) Font.DisplayMode.SEE_THROUGH else Font.DisplayMode.NORMAL,
-            //$$    backgroundColorInt,
-            //$$    15728880, // FULL_BRIGHT
-            //$$)
-            //#else
             val prepared = fontRenderer.prepareText(
                 line.visualOrderText,
                 xShift - centerShift,
@@ -189,14 +103,10 @@ object WorldRenderer : BaseWorldRenderer() {
                     renderable.render(matrix, stagedVertexBuffer.getVertexBuilder(draw), 15728880, false)
                 }
             })
-            //#endif
 
             yOffset += fontRenderer.lineHeight + 1
         }
 
-        //#if MC<26.2
-        //$$vertexConsumers.endBatch()
-        //#else
         stagedVertexBuffer.upload()
         //#if MC<26.3
         //$$for ((draw, preparedRenderType) in draws.values) {
@@ -222,45 +132,26 @@ object WorldRenderer : BaseWorldRenderer() {
         }
         //#endif
         stagedVertexBuffer.endDraw()
-        //#endif
         RenderUtils.worldEndDraw()
     }
-    //#endif
 
     override fun _drawLine(
         vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
         color: Long,
         disableDepth: Boolean,
     ) {
-        //#if MC<12100
-        //$$val drawMode = GL11.GL_LINE_STRIP
-        //$$val cameraPos = RenderUtils.getCameraPos()
-        //#else
         val renderLayer = getLineRenderLayer(disableDepth)
-        //#endif
 
         RenderUtils.baseStartDraw()
         if (disableDepth) RenderUtils.disableDepth()
         RenderUtils
-            //#if MC<12100
-            //$$.disableTexture2D()
-            //$$.translate(
-            //$$    -cameraPos.x,
-            //$$    -cameraPos.y,
-            //$$    -cameraPos.z,
-            //$$)
-            //$$.begin(drawMode, VertexFormat.POSITION_COLOR)
-            //#else
             .begin(renderLayer)
-            //#endif
             .colorizeRGBA(color)
         vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
             RenderUtils
                 .pos(x, y, z)
                 .lineWidth(lineWidth)
-                //#if MC>=12100
                 .normal(normalVector)
-                //#endif
         }
         RenderUtils
             .draw()
@@ -273,38 +164,21 @@ object WorldRenderer : BaseWorldRenderer() {
         disableDepth: Boolean,
         wireframe: Boolean,
     ) {
-        //#if MC<12100
-        //$$val drawMode = if (wireframe) GL11.GL_LINES else GL11.GL_TRIANGLE_STRIP
-        //$$val cameraPos = RenderUtils.getCameraPos()
-        //#else
         val renderLayer = when {
             !wireframe -> getTriangleStripRenderLayer(disableDepth)
             else -> getLineRenderLayer(disableDepth)
         }
-        //#endif
 
         RenderUtils.baseStartDraw()
         if (disableDepth) RenderUtils.disableDepth()
         RenderUtils
-            //#if MC<12100
-            //$$.disableTexture2D()
-            //$$.translate(
-            //$$    -cameraPos.x,
-            //$$    -cameraPos.y,
-            //$$    -cameraPos.z,
-            //$$)
-            //$$.begin(drawMode, VertexFormat.POSITION_COLOR)
-            //#else
             .begin(renderLayer)
-            //#endif
             .colorizeRGBA(color)
         vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
             RenderUtils
                 .pos(x, y, z)
                 .lineWidth(lineWidth)
-                //#if MC>=12100
                 .normal(normalVector)
-                //#endif
         }
         RenderUtils
             .draw()
@@ -318,38 +192,21 @@ object WorldRenderer : BaseWorldRenderer() {
         disableDepth: Boolean,
         wireframe: Boolean,
     ) {
-        //#if MC<12100
-        //$$val drawMode = if (wireframe) GL11.GL_LINES else GL11.GL_QUADS
-        //$$val cameraPos = RenderUtils.getCameraPos()
-        //#else
         val renderLayer = when {
             !wireframe -> getQuadRenderLayer(disableDepth)
             else -> getLineRenderLayer(disableDepth)
         }
-        //#endif
 
         RenderUtils.baseStartDraw()
         if (disableDepth) RenderUtils.disableDepth()
         RenderUtils
-            //#if MC<12100
-            //$$.disableTexture2D()
-            //$$.translate(
-            //$$    -cameraPos.x,
-            //$$    -cameraPos.y,
-            //$$    -cameraPos.z,
-            //$$)
-            //$$.begin(drawMode, VertexFormat.POSITION_COLOR)
-            //#else
             .begin(renderLayer)
-            //#endif
             .colorizeRGBA(color)
         vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
             RenderUtils
                 .pos(x, y, z)
                 .lineWidth(lineWidth)
-                //#if MC>=12100
                 .normal(normalVector)
-                //#endif
         }
         RenderUtils
             .draw()
@@ -363,38 +220,21 @@ object WorldRenderer : BaseWorldRenderer() {
         disableDepth: Boolean,
         wireframe: Boolean,
     ) {
-        //#if MC<12100
-        //$$val drawMode = if (wireframe) GL11.GL_LINES else GL11.GL_QUADS
-        //$$val cameraPos = RenderUtils.getCameraPos()
-        //#else
         val renderLayer = when {
             !wireframe -> getQuadRenderLayer(disableDepth)
             else -> getLineRenderLayer(disableDepth)
         }
-        //#endif
 
         RenderUtils.baseStartDraw()
         if (disableDepth) RenderUtils.disableDepth()
         RenderUtils
-            //#if MC<12100
-            //$$.disableTexture2D()
-            //$$.translate(
-            //$$    -cameraPos.x,
-            //$$    -cameraPos.y,
-            //$$    -cameraPos.z,
-            //$$)
-            //$$.begin(drawMode, VertexFormat.POSITION_COLOR)
-            //#else
             .begin(renderLayer)
-            //#endif
             .colorizeRGBA(color)
         vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
             RenderUtils
                 .pos(x, y, z)
                 .lineWidth(lineWidth)
-                //#if MC>=12100
                 .normal(normalVector)
-                //#endif
         }
         RenderUtils
             .draw()
@@ -407,38 +247,21 @@ object WorldRenderer : BaseWorldRenderer() {
         disableDepth: Boolean,
         wireframe: Boolean,
     ) {
-        //#if MC<12100
-        //$$val drawMode = if (wireframe) GL11.GL_LINES else GL11.GL_TRIANGLES
-        //$$val cameraPos = RenderUtils.getCameraPos()
-        //#else
         val renderLayer = when {
             !wireframe -> getTriangleRenderLayer(disableDepth)
             else -> getLineRenderLayer(disableDepth)
         }
-        //#endif
 
         RenderUtils.baseStartDraw()
         if (disableDepth) RenderUtils.disableDepth()
         RenderUtils
-            //#if MC<12100
-            //$$.disableTexture2D()
-            //$$.translate(
-            //$$    -cameraPos.x,
-            //$$    -cameraPos.y,
-            //$$    -cameraPos.z,
-            //$$)
-            //$$.begin(drawMode, VertexFormat.POSITION_COLOR)
-            //#else
             .begin(renderLayer)
-            //#endif
             .colorizeRGBA(color)
         vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
             RenderUtils
                 .pos(x, y, z)
                 .lineWidth(lineWidth)
-                //#if MC>=12100
                 .normal(normalVector)
-                //#endif
         }
         RenderUtils
             .draw()
@@ -460,4 +283,3 @@ object WorldRenderer : BaseWorldRenderer() {
         drawLine(startPosX, startPosY, startPosZ, endPosX, endPosY, endPosZ, color, disableDepth, lineThickness)
     }
 }
-//#endif

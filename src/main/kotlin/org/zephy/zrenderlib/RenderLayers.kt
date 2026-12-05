@@ -1,6 +1,5 @@
 package org.zephy.zrenderlib
 
-//#if MC>=12100
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.resources.Identifier
 
@@ -52,11 +51,7 @@ object RenderLayers {
     @JvmStatic
     fun LINES(
         drawMode: DrawMode = DrawMode.LINES,
-        //#if MC<=12110
-        //$$vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL,
-        //#else
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH,
-        //#endif
         snippet: RenderSnippet = RenderSnippet.LINES_SNIPPET,
         lineThickness: Float = 1.0f,
     ): RenderType {
@@ -69,11 +64,7 @@ object RenderLayers {
     @JvmStatic
     fun LINES_ESP(
         drawMode: DrawMode = DrawMode.LINES,
-        //#if MC<=12110
-        //$$vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL,
-        //#else
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH,
-        //#endif
         snippet: RenderSnippet = RenderSnippet.LINES_SNIPPET,
         lineThickness: Float = 1.0f,
     ): RenderType {
@@ -86,11 +77,7 @@ object RenderLayers {
     @JvmStatic
     fun LINE_STRIP(
         drawMode: DrawMode = DrawMode.LINE_STRIP,
-        //#if MC<=12110
-        //$$vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL,
-        //#else
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH,
-        //#endif
         snippet: RenderSnippet = RenderSnippet.LINES_SNIPPET,
         lineThickness: Float = 1.0f,
     ): RenderType {
@@ -103,11 +90,7 @@ object RenderLayers {
     @JvmStatic
     fun LINE_STRIP_ESP(
         drawMode: DrawMode = DrawMode.LINE_STRIP,
-        //#if MC<=12110
-        //$$vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL,
-        //#else
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH,
-        //#endif
         snippet: RenderSnippet = RenderSnippet.LINES_SNIPPET,
         lineThickness: Float = 1.0f,
     ): RenderType {
@@ -229,4 +212,3 @@ object RenderLayers {
             .layer()
     }
 }
-//#endif

@@ -1,6 +1,5 @@
 package org.zephy.zrenderlib.mixins;
 
-//#if MC>=26.2
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -22,4 +21,3 @@ public abstract class LevelRendererMixin {
         return original;
     }
 }
-//#endif

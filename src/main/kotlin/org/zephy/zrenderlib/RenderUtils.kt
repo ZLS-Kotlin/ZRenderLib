@@ -1,23 +1,13 @@
 package org.zephy.zrenderlib
 
-//#if MC==10809 || MC>=12100
 import org.lwjgl.opengl.GL11
 import java.awt.Color
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.cos
+import org.zephy.zcore.ZCore
 import org.zephy.zrenderlib.VertexFormat as ZVertexFormat
-
-//#if MC<12100
-//$$import net.minecraft.client.renderer.GlStateManager
-//$$import net.minecraft.client.renderer.Tessellator
-//$$import net.minecraft.client.renderer.entity.RenderManager
-//$$import javax.vecmath.Vector3d
-//$$import java.nio.FloatBuffer
-//$$import net.minecraft.client.gui.ScaledResolution
-//$$import javax.vecmath.Vector3f
-//#else
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.network.chat.Component
@@ -29,84 +19,46 @@ import net.minecraft.client.Camera
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.HitResult
-    //#if MC<=12105
-    //$$import com.mojang.blaze3d.textures.GpuTexture
-    //#else
-    import net.minecraft.client.gui.navigation.ScreenRectangle
-    import org.joml.Matrix3x2fStack
-    import org.joml.Matrix3x2f
-    import org.joml.Matrix4f
-        //#if MC<26.3
-        //$$import com.mojang.blaze3d.textures.GpuTextureView
-        //#else
-        import com.mojang.renderpearl.api.textures.GpuTextureView
-        //#endif
-    //#endif
+import net.minecraft.client.gui.navigation.ScreenRectangle
+import org.joml.Matrix3x2fStack
+import org.joml.Matrix3x2f
+import org.joml.Matrix4f
+import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.texture.AbstractTexture
+import net.minecraft.resources.Identifier
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import com.mojang.blaze3d.vertex.VertexConsumer
+import net.minecraft.client.renderer.StagedVertexBuffer
+import com.mojang.blaze3d.systems.RenderSystem
 
-    //#if MC<=12111
-        //#if MC<=12110
-        //$$import com.mojang.blaze3d.opengl.GlTexture
-        //$$import com.mojang.blaze3d.textures.TextureFormat
-        //$$import com.mojang.blaze3d.systems.RenderSystem
-        //#endif
-    //$$import net.minecraft.client.gui.GuiGraphics
-    //$$import com.mojang.blaze3d.platform.DepthTestFunction
-    //#else
-    import net.minecraft.client.gui.GuiGraphicsExtractor
-        //#if MC<26.3
-        //$$import com.mojang.blaze3d.pipeline.DepthStencilState
-        //$$import com.mojang.blaze3d.platform.CompareOp
-        //#else
-        import com.mojang.renderpearl.api.pipeline.DepthStencilState
-        import com.mojang.renderpearl.api.pipeline.CompareOp
-        //#endif
-    //#endif
-
-    //#if MC<26.2
-    //$$import com.mojang.blaze3d.platform.DestFactor
-    //$$import com.mojang.blaze3d.platform.SourceFactor
-    //$$import com.mojang.blaze3d.vertex.Tesselator
-    //$$import com.mojang.blaze3d.vertex.BufferBuilder
-    //#else
-    import com.mojang.blaze3d.vertex.VertexConsumer
-    import net.minecraft.client.renderer.StagedVertexBuffer
-    import com.mojang.blaze3d.systems.RenderSystem
-        //#if MC<26.3
-        //$$import com.mojang.blaze3d.platform.BlendFactor
-        //$$import com.mojang.blaze3d.PrimitiveTopology
-        //#else
-        import com.mojang.renderpearl.api.pipeline.BlendFactor
-        import com.mojang.renderpearl.api.pipeline.PrimitiveTopology
-        //#endif
-    //#endif
-
-    //#if MC>=12109
-    import net.minecraft.client.renderer.RenderPipelines
-    import net.minecraft.client.renderer.texture.AbstractTexture
-    import net.minecraft.resources.Identifier
-    //#endif
-
-    //#if MC<26.3
-    //$$import com.mojang.blaze3d.vertex.VertexFormat
-    //$$import com.mojang.blaze3d.pipeline.BlendFunction
-    //#else
-    import com.mojang.renderpearl.api.vertex.VertexFormat
-    import com.mojang.renderpearl.api.pipeline.BlendFunction
-    import com.mojang.renderpearl.api.commands.RenderPass
-    import org.joml.Vector4fc
-    import java.util.OptionalDouble
-    import com.mojang.renderpearl.api.commands.CommandEncoder
-    //#endif
+//#if MC<26.3
+//$$import com.mojang.blaze3d.vertex.VertexFormat
+//$$import com.mojang.blaze3d.pipeline.BlendFunction
+//$$import com.mojang.blaze3d.textures.GpuTextureView
+//$$import com.mojang.blaze3d.pipeline.DepthStencilState
+//$$import com.mojang.blaze3d.platform.CompareOp
+//$$import com.mojang.blaze3d.platform.BlendFactor
+//$$import com.mojang.blaze3d.PrimitiveTopology
+//#else
+import com.mojang.renderpearl.api.vertex.VertexFormat
+import com.mojang.renderpearl.api.pipeline.BlendFunction
+import com.mojang.renderpearl.api.commands.RenderPass
+import org.joml.Vector4fc
+import java.util.OptionalDouble
+import com.mojang.renderpearl.api.commands.CommandEncoder
+import com.mojang.renderpearl.api.textures.GpuTextureView
+import com.mojang.renderpearl.api.pipeline.DepthStencilState
+import com.mojang.renderpearl.api.pipeline.CompareOp
+import com.mojang.renderpearl.api.pipeline.BlendFactor
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology
 //#endif
 
 object RenderUtils {
     @JvmStatic
     var partialTicks = 0f
 
-    //#if MC>=26.2
     var viewMatrix: Matrix4f = Matrix4f()
         private set
-    //#endif
 
     @JvmStatic
     fun getRenderManager() = ZRenderLib.getMinecraft().levelRenderer
@@ -117,11 +69,7 @@ object RenderUtils {
     val screen = ScreenWrapper()
 
     @JvmStatic
-    //#if MC<12100
-    //$$fun getTextRenderer(): net.minecraft.client.gui.FontRenderer = ZRenderLib.getMinecraft().fontRendererObj
-    //#else
     fun getTextRenderer(): net.minecraft.client.gui.Font = ZRenderLib.getMinecraft().font
-    //#endif
 
     @JvmField
     var colorized: Long? = null
@@ -132,18 +80,6 @@ object RenderUtils {
     private var firstVertex = true
     private var began = false
 
-    //#if MC<12100
-    //$$@JvmStatic val renderManager: RenderManager = ZRenderLib.getMinecraft().renderManager
-    //$$@JvmStatic val tessellator: Tessellator = Tessellator.getInstance()
-    //$$@JvmStatic val worldRenderer: net.minecraft.client.renderer.WorldRenderer? = tessellator.worldRenderer
-    //$$@JvmStatic fun getCameraPos(): Vector3d {
-    //$$    return Vector3d(
-    //$$        renderManager.viewerPosX,
-    //$$        renderManager.viewerPosY,
-    //$$        renderManager.viewerPosZ,
-    //$$    )
-    //$$}
-    //#else
     lateinit var matrixStack: UMatrixStack
     private val matrixStackStack = ArrayDeque<UMatrixStack>()
     internal var matrixPushCounter = 0
@@ -158,29 +94,19 @@ object RenderUtils {
     }
     @JvmStatic
     fun setMatrixStackInternal(stack: PoseStack) = apply {
-        //#if MC<26.2
-        //$$matrixStack = UMatrixStack(stack)
-        //#else
         viewMatrix = Matrix4f(RenderSystem.getModelViewStack())
         val copy = PoseStack()
         copy.mulPose(viewMatrix)
         matrixStack = UMatrixStack(copy)
-        //#endif
     }
-    //#if MC>=12106
     @JvmStatic
     fun setMatrixStack(stack: Matrix3x2fStack) = apply {
         matrixStack = UMatrixStack(stack)
     }
-    //#endif
 
     @JvmStatic
     fun getCamera(): Camera {
-        //#if MC<26.2
-        //$$return ZRenderLib.getMinecraft().gameRenderer.mainCamera
-        //#else
         return ZRenderLib.getMinecraft().gameRenderer.mainCamera()
-        //#endif
     }
 
     @JvmStatic
@@ -189,21 +115,13 @@ object RenderUtils {
     }
     @JvmStatic
     fun getCameraPos(camera: Camera): Vec3 {
-        //#if MC<=12110
-        //$$return camera.position
-        //#else
         return camera.position()
-        //#endif
     }
 
     private var renderLayer: RenderType? = null
     private var vertexFormat: VertexFormat? = null
-    //#if MC<26.2
-    //$$private var instance: BufferBuilder? = null
-    //#else
     private var instance: VertexConsumer? = null
     private var activeDraw: StagedVertexBuffer.Draw? = null
-    //#endif
     //#if MC>=26.3
     var activeRenderPass: RenderPass? = null
         private set
@@ -211,32 +129,16 @@ object RenderUtils {
     //#endif
     fun beginRenderLayer(renderLayer: RenderType) = apply {
         this.renderLayer = renderLayer
-        //#if MC<26.2
-        //$$beginInternal(renderLayer.mode(), renderLayer.format())
-        //#else
         beginInternal(renderLayer.primitiveTopology(), renderLayer.format())
-        //#endif
     }
-    //#if MC<26.2
-    //$$private fun beginInternal(mode: VertexFormat.Mode, format: VertexFormat) = apply {
-    //#else
     private fun beginInternal(mode: PrimitiveTopology, format: VertexFormat) = apply {
-    //#endif
         vertexFormat = format
-        //#if MC<26.2
-        //$$instance = Tesselator.getInstance().begin(mode, format)
-        //#else
         val stagedVertexBuffer = ZRenderLib.getMinecraft().gameRenderer.renderBuffers().stagedVertexBuffer()
         val draw = stagedVertexBuffer.appendDraw(format, mode)
         activeDraw = draw
         instance = stagedVertexBuffer.getVertexBuilder(draw)
-        //#endif
     }
     private fun drawDirect() = apply {
-        //#if MC<26.2
-        //$$val builtBuffer = instance?.build() ?: return@apply
-        //$$renderLayer?.draw(builtBuffer)
-        //#else
         val draw = activeDraw ?: return@apply
         val layer = renderLayer ?: return@apply
         val stagedVertexBuffer = ZRenderLib.getMinecraft().gameRenderer.renderBuffers().stagedVertexBuffer()
@@ -263,7 +165,6 @@ object RenderUtils {
         }
         stagedVertexBuffer.endDraw()
         activeDraw = null
-        //#endif
     }
     private fun posInternal(stack: UMatrixStack, x: Float, y: Float, z: Float) = apply {
         instance?.addVertex(stack.peek().model, x, y, z)
@@ -297,17 +198,10 @@ object RenderUtils {
         lineWidthInternal(width.toFloat())
     }
     private fun lineWidthInternal(width: Float) = apply {
-        //#if MC>=12111
         instance?.setLineWidth(width)
-        //#endif
     }
-    //#endif
 
-    //#if MC<=12111
-    //$$fun drawTexture(context: GuiGraphics, texture: TemporaryTextureAllocator.TextureAllocation) {
-    //#else
     fun drawTexture(context: GuiGraphicsExtractor, texture: TemporaryTextureAllocator.TextureAllocation) {
-    //#endif
         val width = texture.width
         val height = texture.height
         val scaleFactor = ZRenderLib.getMinecraft().window.guiScale.toFloat()
@@ -390,16 +284,11 @@ object RenderUtils {
     fun colorInt(color: Long): Int = color.toInt()
 
     @JvmStatic
-    //#if MC<12100
-    //$$fun getStringWidth(text: String): Int = getTextRenderer().getStringWidth(addColor(text))
-    //#else
     fun getFormattedTextFromString(text: String): Component = Component.literal(addColor(text))
 
     @JvmStatic
     fun getStringWidth(text: Component): Int {
-        //#if MC>=12109
         return ZRenderLib.synchronizedTask {
-        //#endif
             //#if MC<26.3
             //$$getTextRenderer().width(text)
             //#else
@@ -407,14 +296,11 @@ object RenderUtils {
                 getTextRenderer().width(text)
             }
             //#endif
-        //#if MC>=12109
         }
-        //#endif
     }
 
     @JvmStatic
     fun getStringWidth(text: String): Int = getStringWidth(getFormattedTextFromString(text))
-    //#endif
 
     @JvmStatic
     fun baseStartDraw() = apply {
@@ -467,7 +353,6 @@ object RenderUtils {
         began = true
     }
 
-    //#if MC>=12100
     @JvmStatic
     fun begin(renderLayer: RenderType = RenderLayers.QUADS()) = apply {
         _begin()
@@ -482,27 +367,15 @@ object RenderUtils {
     ) = apply {
         begin(PipelineBuilder.begin(drawMode, vertexFormat, snippet).layer())
     }
-    //#endif
 
     @JvmStatic
     fun begin(
-        //#if MC<12100
-        //$$drawMode: Int = GL11.GL_QUADS,
-        //#else
         drawMode: DrawMode = DrawMode.QUADS,
-        //#endif
         vertexFormat: ZVertexFormat = ZVertexFormat.POSITION_COLOR,
     ) = apply {
-        //#if MC<12100
-        //$$_begin()
-        //$$worldRenderer?.let {
-        //$$    it.begin(drawMode, vertexFormat.toMC())
-        //$$}
-        //#else
         RenderLayers.getRenderLayer(drawMode, vertexFormat)?.let { renderLayer ->
             begin(renderLayer)
         }
-        //#endif
     }
 
     @JvmStatic
@@ -511,11 +384,7 @@ object RenderUtils {
         began = false
 
         endVertex()
-        //#if MC<12100
-        //$$tessellator.draw()
-        //#else
         drawDirect()
-        //#endif
     }
 
     @JvmStatic
@@ -527,12 +396,8 @@ object RenderUtils {
         if (!began) begin()
         if (!firstVertex && endVertex) endVertex()
 
-        //#if MC<12100
-        //$$worldRenderer?.pos(x, y, z)
-        //#else
         val cameraPos = getCameraPos()
         posInternal(matrixStack, x - cameraPos.x, y - cameraPos.y, z - cameraPos.z)
-        //#endif
 
         firstVertex = false
         vertexColor?.let {
@@ -560,12 +425,8 @@ object RenderUtils {
     @JvmStatic
     @JvmOverloads
     fun cameraPos(x: Double, y: Double, z: Double = 0.0, endVertex: Boolean = true) = apply {
-        //#if MC<12100
-        //$$pos(x, y, z, endVertex)
-        //#else
         val cameraPos = getCameraPos()
         pos(x + cameraPos.x, y + cameraPos.y, z + cameraPos.z, endVertex)
-        //#endif
     }
     @JvmStatic
     fun cameraPosList(positions: List<Triple<Float, Float, Float>>) = apply {
@@ -582,9 +443,6 @@ object RenderUtils {
 
     @JvmStatic
     fun endVertex() = apply {
-        //#if MC<12100
-        //$$worldRenderer?.endVertex()
-        //#endif
     }
 
     @JvmStatic
@@ -593,11 +451,7 @@ object RenderUtils {
     }
     @JvmStatic
     fun tex(u: Double, v: Double) = apply {
-        //#if MC<12100
-        //$$worldRenderer?.tex(u, v)
-        //#else
         texInternal(u, v)
-        //#endif
     }
 
     @JvmStatic
@@ -606,11 +460,7 @@ object RenderUtils {
     }
     @JvmStatic
     fun normal(x: Double, y: Double, z: Double) = apply {
-        //#if MC<12100
-        //$$worldRenderer?.normal(x.toFloat(), y.toFloat(), z.toFloat())
-        //#else
         normInternal(matrixStack, x, y, z)
-        //#endif
     }
     @JvmStatic
     fun normal(vector: Vector3f?) = apply {
@@ -621,31 +471,17 @@ object RenderUtils {
 
     @JvmStatic
     fun overlay(u: Int, v: Int) = apply {
-        //#if MC<12100
-        //$$tex(u.toDouble(), v.toDouble())
-        //#else
         overlayInternal(u, v)
-        //#endif
     }
 
     @JvmStatic
     fun light(u: Int, v: Int) = apply {
-        //#if MC<12100
-        //$$worldRenderer?.lightmap(u, v)
-        //#else
         lightInternal(u, v)
-        //#endif
     }
 
     @JvmStatic
     fun lineWidth(width: Float) = apply {
-        //#if MC<12100
-        //$$GL11.glLineWidth(width)
-        //#elseif MC<=12110
-        //$$RenderSystem.lineWidth(width)
-        //#else
         lineWidthInternal(width)
-        //#endif
     }
 
     @JvmStatic
@@ -655,65 +491,33 @@ object RenderUtils {
 
     @JvmStatic
     fun enableCull() = apply {
-        //#if MC<12100
-        //$$GlStateManager.enableCull()
-        //#else
         PipelineBuilder.enableCull()
-        //#endif
     }
 
     @JvmStatic
     fun disableCull() = apply {
-        //#if MC<12100
-        //$$GlStateManager.disableCull()
-        //#else
         PipelineBuilder.disableCull()
-        //#endif
     }
 
     @JvmStatic
     fun enableLighting() = apply {
-        //#if MC<12100
-        //$$GlStateManager.enableLighting()
-        //#endif
     }
 
     @JvmStatic
     fun disableLighting() = apply {
-        //#if MC<12100
-        //$$GlStateManager.disableLighting()
-        //#endif
     }
 
     @JvmStatic
     fun enableDepth() = apply {
-        //#if MC<12100
-        //$$GlStateManager.enableDepth()
-        //#else
         PipelineBuilder.enableDepth()
-        //#endif
     }
 
     @JvmStatic
     fun disableDepth() = apply {
-        //#if MC<12100
-        //$$GlStateManager.disableDepth()
-        //#else
         PipelineBuilder.disableDepth()
-        //#endif
     }
 
-    //#if MC>=12100
     @JvmStatic
-    //#if MC<=12111
-    //$$fun getDepthTestFunctionFromInt(value: Int): DepthTestFunction {
-    //$$    return when (value) {
-    //$$        0x201 -> DepthTestFunction.LESS_DEPTH_TEST // GL_LESS
-    //$$        0x202 -> DepthTestFunction.EQUAL_DEPTH_TEST // GL_EQUAL
-    //$$        0x203 -> DepthTestFunction.LEQUAL_DEPTH_TEST // GL_LEQUAL
-    //$$        0x204 -> DepthTestFunction.GREATER_DEPTH_TEST // GL_GREATER
-    //$$        0x207 -> DepthTestFunction.NO_DEPTH_TEST // GL_ALWAYS
-    //#else
     fun getDepthTestFunctionFromInt(value: Int): DepthStencilState {
         return when (value) {
             0x201 -> DepthStencilState(CompareOp.LESS_THAN, true) // GL_LESS
@@ -721,153 +525,66 @@ object RenderUtils {
             0x203 -> DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true) // GL_LEQUAL
             0x204 -> DepthStencilState(CompareOp.GREATER_THAN, true) // GL_GREATER
             0x207 -> DepthStencilState(CompareOp.ALWAYS_PASS, false) // GL_ALWAYS
-    //#endif
             else -> throw IllegalArgumentException("Invalid depth test function value: $value")
         }
     }
 
     @JvmStatic
-    //#if MC<=12111
-    //$$fun depthFunc(function: DepthTestFunction) = apply {
-    //#else
     fun depthFunc(function: DepthStencilState) = apply {
-    //#endif
         PipelineBuilder.setDepthTestFunction(function)
     }
-    //#endif
 
     @JvmStatic
     fun depthFunc(depthFuncInt: Int) = apply {
-        //#if MC<12100
-        //$$GlStateManager.depthFunc(depthFuncInt)
-        //#else
         depthFunc(getDepthTestFunctionFromInt(depthFuncInt))
-        //#endif
     }
 
     @JvmStatic
     fun depthMask(mask: Boolean) = apply {
-        //#if MC<12100
-        //$$GlStateManager.depthMask(mask)
-        //#endif
     }
 
     @JvmStatic
     fun enableTexture2D() = apply {
-        //#if MC<12100
-        //$$GlStateManager.enableTexture2D()
-        //#endif
     }
     @JvmStatic
     fun disableTexture2D() = apply {
-        //#if MC<12100
-        //$$GlStateManager.disableTexture2D()
-        //#endif
     }
 
     @JvmStatic
     fun enableLineSmooth() = apply {
-        //#if MC<12100
-        //$$GL11.glEnable(GL11.GL_LINE_SMOOTH)
-        //#endif
     }
     @JvmStatic
     fun disableLineSmooth() = apply {
-        //#if MC<12100
-        //$$GL11.glDisable(GL11.GL_LINE_SMOOTH)
-        //#endif
     }
 
     @JvmStatic
     fun enableBlend() = apply {
-        //#if MC<12100
-        //$$GlStateManager.enableBlend()
-        //#else
         PipelineBuilder.enableBlend()
-        //#endif
     }
     @JvmStatic
     fun disableBlend() = apply {
-        //#if MC<12100
-        //$$GlStateManager.disableBlend()
-        //#else
         PipelineBuilder.disableBlend()
-        //#endif
     }
 
     @JvmStatic
     fun blendFunc(srcFactor: Int, dstFactor: Int) = apply {
-        //#if MC<26.2
-        //$$blendFunc(getSourceFactorFromInt(srcFactor), getDestFactorFromInt(dstFactor))
-        //#else
         blendFunc(getBlendFactorFromInt(srcFactor), getBlendFactorFromInt(dstFactor))
-        //#endif
     }
 
     @JvmStatic
     fun shadeModel(model: Int) = apply {
-        //#if MC<12100
-        //$$GlStateManager.shadeModel(model)
-        //#endif
     }
 
-    //#if MC >= 12100
     @JvmStatic
     fun blendFunc(function: BlendFunction) = apply {
         PipelineBuilder.setBlendFunction(function)
     }
     @JvmStatic
-    //#if MC<26.2
-    //$$fun blendFunc(srcFactor: SourceFactor, dstFactor: DestFactor) = apply {
-    //#else
     fun blendFunc(srcFactor: BlendFactor, dstFactor: BlendFactor) = apply {
-    //#endif
         PipelineBuilder.setBlendFunction(BlendFunction(srcFactor, dstFactor))
     }
 
     @JvmStatic
-    //#if MC<26.2
-    //$$fun getSourceFactorFromInt(value: Int): SourceFactor {
-    //$$    return when (value) {
-    //$$        0 -> SourceFactor.ZERO
-    //$$        1 -> SourceFactor.ONE
-    //$$        768 -> SourceFactor.SRC_COLOR
-    //$$        769 -> SourceFactor.ONE_MINUS_SRC_COLOR
-    //$$        774 -> SourceFactor.DST_COLOR
-    //$$        775 -> SourceFactor.ONE_MINUS_DST_COLOR
-    //$$        32769 -> SourceFactor.CONSTANT_COLOR
-    //$$        32770 -> SourceFactor.ONE_MINUS_CONSTANT_COLOR
-    //$$        770 -> SourceFactor.SRC_ALPHA
-    //$$        771 -> SourceFactor.ONE_MINUS_SRC_ALPHA
-    //$$        772 -> SourceFactor.DST_ALPHA
-    //$$        773 -> SourceFactor.ONE_MINUS_DST_ALPHA
-    //$$        32771 -> SourceFactor.CONSTANT_ALPHA
-    //$$        32772 -> SourceFactor.ONE_MINUS_CONSTANT_ALPHA
-    //$$        776 -> SourceFactor.SRC_ALPHA_SATURATE
-    //$$        else -> throw IllegalArgumentException("Invalid source factor value: $value")
-    //$$    }
-    //$$}
-    //$$@JvmStatic
-    //$$fun getDestFactorFromInt(value: Int): DestFactor {
-    //$$    return when (value) {
-    //$$        0 -> DestFactor.ZERO
-    //$$        1 -> DestFactor.ONE
-    //$$        768 -> DestFactor.SRC_COLOR
-    //$$        769 -> DestFactor.ONE_MINUS_SRC_COLOR
-    //$$        774 -> DestFactor.DST_COLOR
-    //$$        775 -> DestFactor.ONE_MINUS_DST_COLOR
-    //$$        32769 -> DestFactor.CONSTANT_COLOR
-    //$$        32770 -> DestFactor.ONE_MINUS_CONSTANT_COLOR
-    //$$        770 -> DestFactor.SRC_ALPHA
-    //$$        771 -> DestFactor.ONE_MINUS_SRC_ALPHA
-    //$$        772 -> DestFactor.DST_ALPHA
-    //$$        773 -> DestFactor.ONE_MINUS_DST_ALPHA
-    //$$        32771 -> DestFactor.CONSTANT_ALPHA
-    //$$        32772 -> DestFactor.ONE_MINUS_CONSTANT_ALPHA
-    //$$        else -> throw IllegalArgumentException("Invalid source factor value: $value")
-    //$$    }
-    //$$}
-    //#else
     fun getBlendFactorFromInt(value: Int): BlendFactor {
         return when (value) {
             0 -> BlendFactor.ZERO
@@ -888,25 +605,16 @@ object RenderUtils {
             else -> throw IllegalArgumentException("Invalid blend factor value: $value")
         }
     }
-    //#endif
 
     @JvmStatic
     fun tryBlendFuncSeparate(
-        //#if MC<26.2
-        //$$sourceFactor: SourceFactor,
-        //$$destFactor: DestFactor,
-        //$$sourceFactorAlpha: SourceFactor,
-        //$$destFactorAlpha: DestFactor,
-        //#else
         sourceFactor: BlendFactor,
         destFactor: BlendFactor,
         sourceFactorAlpha: BlendFactor,
         destFactorAlpha: BlendFactor,
-        //#endif
     ) = apply {
         blendFunc(BlendFunction(sourceFactor, destFactor, sourceFactorAlpha, destFactorAlpha))
     }
-    //#endif
 
     @JvmStatic
     fun tryBlendFuncSeparate(
@@ -915,185 +623,73 @@ object RenderUtils {
         sourceFactorAlpha: Int,
         destFactorAlpha: Int,
     ) = apply {
-        //#if MC<12100
-        //$$GlStateManager.tryBlendFuncSeparate(sourceFactor, destFactor, sourceFactorAlpha, destFactorAlpha)
-        //#else
         tryBlendFuncSeparate(
-            //#if MC<26.2
-            //$$getSourceFactorFromInt(sourceFactor),
-            //$$getDestFactorFromInt(destFactor),
-            //$$getSourceFactorFromInt(sourceFactorAlpha),
-            //$$getDestFactorFromInt(destFactorAlpha),
-            //#else
             getBlendFactorFromInt(sourceFactor),
             getBlendFactorFromInt(destFactor),
             getBlendFactorFromInt(sourceFactorAlpha),
             getBlendFactorFromInt(destFactorAlpha),
-            //#endif
         )
-        //#endif
     }
 
-    //#if MC>=12105 && MC<12111
-    //$$private class UnownedGlTexture(glId: Int) : GlTexture(
-        //#if MC>=12106
-        //$$USAGE_TEXTURE_BINDING,
-        //#endif
-        //$$"",
-        //$$TextureFormat.RGBA8,
-        //$$0,
-        //$$0,
-        //$$0,
-        //#if MC>=12106
-        //$$1,
-        //#endif
-        //$$glId
-    //$$) {
-        //$$init {
-            //$$modesDirty = false
-        //$$}
-    //$$}
-    //#endif
-
-    //#if MC<12100
-    //$$@JvmStatic
-    //$$fun bindTexture(textureId: Int) = apply {
-    //$$    GlStateManager.bindTexture(textureId)
-    //$$}
-    //#else
-        //#if MC<12111
-        //$$@JvmStatic
-        //$$@JvmOverloads
-        //$$fun bindTexture(textureImage: Image, textureIndex: Int = 0) = apply {
-            //$$val glTextureId = textureImage.getTexture()?.pixels?.pointer?.toInt() ?: 0
-            //#if MC>=12106
-            //$$RenderSystem.setShaderTexture(textureIndex, RenderSystem.getDevice().createTextureView(UnownedGlTexture(glTextureId)))
-            //#elseif MC>=12105
-            //$$RenderSystem.setShaderTexture(textureIndex, UnownedGlTexture(glTextureId))
-            //#endif
-        //$$}
-        //#endif
-    //#endif
-
     @JvmStatic
-    //#if MC<12100
-    //$$fun deleteTexture(textureId: Int) = apply {
-    //$$    GlStateManager.deleteTexture(textureId)
-    //$$}
-    //#else
     fun deleteTexture(texture: Image) = apply {
         GL11.glDeleteTextures(texture.getTexture()?.pixels?.pointer?.toInt() ?: 0)
     }
-    //#endif
 
-    //#if MC>=12100
     @JvmStatic
-    //#if MC<=12105
-    //$$fun setShaderTexture(textureIndex: Int, texture: GpuTexture?) = apply {
-    //#elseif MC<=12110
-    //$$fun setShaderTexture(textureIndex: Int, texture: GpuTextureView?) = apply {
-    //#else
     fun setShaderTexture(texture: GpuTextureView?) = apply {
-        //#endif
-        //#if MC<=12110
-        //$$RenderSystem.setShaderTexture(textureIndex, texture)
-        //#else
         PipelineBuilder.setTexture(texture?.texture())
-        //#endif
     }
-    //#endif
 
-    //#if MC>=12100
     @JvmStatic
-    //#if MC<=12110
-    //$$fun setShaderTexture(textureIndex: Int, textureImage: Image) = apply {
-    //#else
     fun setShaderTexture(textureImage: Image) = apply {
-        //#endif
         val gpuTexture = textureImage.getTexture()
         gpuTexture?.let {
-            //#if MC<=12105
-            //$$RenderSystem.setShaderTexture(textureIndex, gpuTexture.texture)
-            //#else
-            //#if MC<=12110
-            //$$RenderSystem.setShaderTexture(textureIndex, gpuTexture.textureView)
-            //#else
             PipelineBuilder.setTexture(gpuTexture.textureView.texture())
-            //#endif
-            //#endif
         }
     }
-    //#endif
 
     @JvmStatic
-    //#if MC<12100
-    //$$fun pushMatrix() = apply { GlStateManager.pushMatrix() }
-    //#else
     fun pushMatrix(stack: UMatrixStack = matrixStack) = apply {
         matrixPushCounter++
         matrixStackStack.addLast(stack)
         matrixStack = stack
         stack.push()
     }
-    //#endif
 
     @JvmStatic
     fun popMatrix() = apply {
-        //#if MC<12100
-        //$$GlStateManager.popMatrix()
-        //#else
         matrixPushCounter--
         matrixStackStack.removeLast()
         matrixStack.pop()
-        //#endif
     }
 
     @JvmStatic
     @JvmOverloads
     fun translate(x: Float, y: Float, z: Float = 0.0F) = apply {
-        //#if MC<12100
-        //$$translate(x.toDouble(), y.toDouble(), z.toDouble())
-        //#else
         matrixStack.translate(x, y, z)
-        //#endif
     }
     @JvmStatic
     @JvmOverloads
     fun translate(x: Double, y: Double, z: Double = 0.0) = apply {
-        //#if MC<12100
-        //$$GlStateManager.translate(x, y, z)
-        //#else
         translate(x.toFloat(), y.toFloat(), z.toFloat())
-        //#endif
     }
 
     @JvmStatic
     @JvmOverloads
     fun scale(scaleX: Float, scaleY: Float = scaleX, scaleZ: Float = scaleX) = apply {
-        //#if MC<12100
-        //$$scale(scaleX.toDouble(), scaleY.toDouble(), scaleZ.toDouble())
-        //#else
         matrixStack.scale(scaleX, scaleY, scaleZ)
-        //#endif
     }
     @JvmStatic
     @JvmOverloads
     fun scale(scaleX: Double, scaleY: Double = scaleX, scaleZ: Double = scaleX) = apply {
-        //#if MC<12100
-        //$$GlStateManager.scale(scaleX, scaleY, scaleZ)
-        //#else
         scale(scaleX.toFloat(), scaleY.toFloat(), scaleZ.toFloat())
-        //#endif
     }
 
     @JvmStatic
     @JvmOverloads
     fun rotate(angle: Float, x: Float = 0f, y: Float = 0f, z: Float = 1f) = apply {
-        //#if MC<12100
-        //$$GlStateManager.rotate(angle, x, y, z)
-        //#else
         matrixStack.rotate(angle, x, y, z)
-        //#endif
     }
     @JvmStatic
     @JvmOverloads
@@ -1102,133 +698,80 @@ object RenderUtils {
     }
 
     @JvmStatic
-    //#if MC<12100
-    //$$fun multiply(floatBuffer: FloatBuffer) = apply {
-    //$$    GlStateManager.multMatrix(floatBuffer)
-    //#else
     fun multiply(quaternion: Quaternionf) = apply {
         matrixStack.multiply(quaternion)
-    //#endif
     }
 
     @JvmStatic
     fun enableScissor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12106
-        //$$drawContext: GuiGraphics,
-        //#endif
         scissorX: Double, scissorY: Double, scissorWidth: Double, scissorHeight: Double
     ) = apply {
         enableScissor(
-            //#if MC>=12106
             drawContext,
-            //#endif
             scissorX.toInt(), scissorY.toInt(), scissorWidth.toInt(), scissorHeight.toInt()
         )
     }
 
     @JvmStatic
     fun enableScaledScissor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12106
-        //$$drawContext: GuiGraphics,
-        //#endif
         scissorX: Double, scissorY: Double, scissorWidth: Double, scissorHeight: Double
     ) = apply {
         enableScaledScissor(
-            //#if MC>=12106
             drawContext,
-            //#endif
             scissorX.toInt(), scissorY.toInt(), scissorWidth.toInt(), scissorHeight.toInt()
         )
     }
 
     @JvmStatic
     fun enableScissor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12106
-        //$$drawContext: GuiGraphics,
-        //#endif
         scissorX: Float, scissorY: Float, scissorWidth: Float, scissorHeight: Float
     ) = apply {
         enableScissor(
-            //#if MC>=12106
             drawContext,
-            //#endif
             scissorX.toInt(), scissorY.toInt(), scissorWidth.toInt(), scissorHeight.toInt()
         )
     }
 
     @JvmStatic
     fun enableScaledScissor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12106
-        //$$drawContext: GuiGraphics,
-        //#endif
         scissorX: Float, scissorY: Float, scissorWidth: Float, scissorHeight: Float
     ) = apply {
         enableScaledScissor(
-            //#if MC>=12106
             drawContext,
-            //#endif
             scissorX.toInt(), scissorY.toInt(), scissorWidth.toInt(), scissorHeight.toInt()
         )
     }
 
     @JvmStatic
     fun enableScaledScissor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12106
-        //$$drawContext: GuiGraphics,
-        //#endif
         scissorX: Int, scissorY: Int, scissorWidth: Int, scissorHeight: Int
     ) = apply {
         val screenHeight = screen.getHeight()
         val screenScale = 2
         enableScissor(
-            //#if MC>=12106
             drawContext,
-            //#endif
             scissorX * screenScale, (screenHeight - (scissorY + scissorHeight)) * screenScale, scissorWidth * screenScale, scissorHeight * screenScale
         )
     }
 
     @JvmStatic
     fun enableScissor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12106
-        //$$drawContext: GuiGraphics,
-        //#endif
         scissorX: Int, scissorY: Int, scissorWidth: Int, scissorHeight: Int
     ) = apply {
-        //#if MC<=12105
-        //$$GL11.glEnable(GL11.GL_SCISSOR_TEST)
-        //$$GL11.glScissor(scissorX, scissorY, scissorWidth, scissorHeight)
-        //#else
         drawContext.scissorStack.push(ScreenRectangle(scissorX / 2, scissorY / 2, scissorWidth / 2, scissorHeight / 2))
-        //#
-        //#endif
     }
 
     @JvmStatic
     fun disableScissor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12106
-        //$$drawContext: GuiGraphics,
-        //#endif
     ) = apply {
-        //#if MC<=12105
-        //$$GL11.glDisable(GL11.GL_SCISSOR_TEST)
-        //#else
         drawContext.scissorStack.pop()
-        //#endif
     }
 
     @JvmStatic
@@ -1253,16 +796,6 @@ object RenderUtils {
         colorized = RGBAColor(red, green, blue, alpha).getLong()
         vertexColor = Color(red, green, blue, alpha)
 
-        //#if MC<12100
-        //$$//GlStateManager.color(r, g, b, a)
-        //#elseif MC<=12105
-        //$$//RenderSystem.setShaderColor(
-        //$$//    vertexColor!!.red / 255f,
-        //$$//    vertexColor!!.green / 255f,
-        //$$//    vertexColor!!.blue / 255f,
-        //$$//    vertexColor!!.alpha / 255f,
-        //$$//)
-        //#endif
     }
 
     @JvmStatic
@@ -1278,11 +811,7 @@ object RenderUtils {
     @JvmStatic
     @JvmOverloads
     fun color_01(r: Float, g: Float, b: Float, a: Float = 1f) = apply {
-        //#if MC<12100
-        //$$worldRenderer?.color(r, g, b, a)
-        //#else
         colorInternal(r, g, b, a)
-        //#endif
     }
 
     @JvmStatic
@@ -1389,7 +918,6 @@ object RenderUtils {
         return getColor0_1(a, r, g, b)
     }
 
-    //#if MC>=12106
     fun Matrix3x2f.toMatrix4f(): Matrix4f = Matrix4f(
         m00(), m01(), 0f, 0f,
         m10(), m11(), 0f, 0f,
@@ -1398,16 +926,10 @@ object RenderUtils {
     )
 
     @JvmStatic
-    //#if MC<12110
-    //$$fun getGUIMatrix(matrix: Matrix3x2f): Matrix3x2f {
-    //$$    val newMatrix = matrix
-    //#else
     fun getGUIMatrix(matrix: Matrix3x2f): Matrix4f {
         val newMatrix = matrix.toMatrix4f()
-        //#endif
         return newMatrix
     }
-    //#endif
 
     @JvmStatic
     fun calculateCenter(
@@ -1450,31 +972,16 @@ object RenderUtils {
     )
 
     data class TextLines(
-        //#if MC<12100
-        //$$val lines: List<String>,
-        //#else
         val lines: List<Component>,
-        //#endif
         val width: Float,
         val height: Float
     )
 
     @JvmStatic
-    //#if MC<12100
-    //$$fun splitText(text: String, maxWidth: Int): TextLines {
-    //$$    val textRenderer = getTextRenderer()
-    //$$    val textLines = textRenderer.listFormattedStringToWidth(text, maxWidth)
-    //$$    val width = textLines.maxOfOrNull { textRenderer.getStringWidth(it).toFloat() } ?: 0f
-    //$$    val height = (textRenderer.FONT_HEIGHT * textLines.size).toFloat()
-    //#else
     fun splitText(text: Component, maxWidth: Int): TextLines {
-        //#if MC>=26.1
         return ZRenderLib.synchronizedTask {
-        //#endif
             computeSplitText(text, maxWidth)
-        //#if MC>=26.1
         }
-        //#endif
     }
 
     private fun computeSplitText(text: Component, maxWidth: Int): TextLines {
@@ -1498,7 +1005,6 @@ object RenderUtils {
 
         val width = textLines.maxOfOrNull { textRenderer.width(it).toFloat() } ?: 0f
         val height = (textRenderer.lineHeight * textLines.size + (textLines.size - 1)).toFloat()
-    //#endif
         return TextLines(textLines, width, height)
     }
 
@@ -1519,7 +1025,6 @@ object RenderUtils {
         )
     }
 
-    //#if MC>=12100
     @JvmStatic
     fun isVisible(targetX: Float, targetY: Float, targetZ: Float): Boolean {
         return isVisible(targetX.toDouble(), targetY.toDouble(), targetZ.toDouble())
@@ -1539,7 +1044,6 @@ object RenderUtils {
         )
         return result.type == HitResult.Type.MISS
     }
-    //#endif
 
     val defaultARGBColor = ARGBColor(255, 255, 255, 255)
     val defaultRGBAColor = RGBAColor(255, 255, 255, 255)
@@ -1732,32 +1236,13 @@ object RenderUtils {
 
     val tempNormal = Vector3f()
     fun Vector3f.setAndNormalize(x: Float, y: Float, z: Float): Vector3f {
-        //#if MC<12100
-        //$$this.set(x, y, z)
-        //$$this.normalize()
-        //$$return this
-        //#else
         return this.set(x, y, z).normalize()
-        //#endif
     }
     fun Vector3f.setAndNormalize(vec: Vector3f): Vector3f {
-        //#if MC<12100
-        //$$this.set(vec)
-        //$$this.normalize()
-        //$$return this
-        //#else
         return this.set(vec).normalize()
-        //#endif
     }
     fun Vector3f.setAndNormalize(from: Vector3f, to: Vector3f): Vector3f {
-        //#if MC<12100
-        //$$this.set(to)
-        //$$this.sub(from)
-        //$$this.normalize()
-        //$$return this
-        //#else
         return this.set(to).sub(from).normalize()
-        //#endif
     }
 
     enum class FlattenRoundedRectCorner {
@@ -1844,17 +1329,11 @@ object RenderUtils {
     )
 
     class ScreenWrapper {
-        //#if MC<12100
-        //$$fun getWidth(): Int = ScaledResolution(ZRenderLib.getMinecraft()).scaledWidth
-        //$$fun getHeight(): Int = ScaledResolution(ZRenderLib.getMinecraft()).scaledHeight
-        //$$fun getScale(): Double = ScaledResolution(ZRenderLib.getMinecraft()).scaleFactor.toDouble()
-        //#else
         fun getWidth(): Int = ZRenderLib.getMinecraft().window.guiScaledWidth
         fun getHeight(): Int = ZRenderLib.getMinecraft().window.guiScaledHeight
         fun getFullWidth(): Int = ZRenderLib.getMinecraft().window.width
         fun getFullHeight(): Int = ZRenderLib.getMinecraft().window.height
         fun getScale(): Double = ZRenderLib.getMinecraft().window.guiScale.toDouble()
-        //#endif
     }
 
     fun withMatrix(stack: PoseStack?, _partialTicks: Float = partialTicks, block: () -> Unit) {
@@ -1934,4 +1413,3 @@ object RenderUtils {
     }
     //#endif
 }
-//#endif

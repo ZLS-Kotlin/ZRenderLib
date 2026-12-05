@@ -1,6 +1,5 @@
 package org.zephy.zrenderlib
 
-//#if MC==10809 || MC>=12100
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -8,25 +7,13 @@ import kotlin.math.sqrt
 import org.zephy.zrenderlib.RenderUtils.RGBAColor
 import org.zephy.zrenderlib.RenderUtils.RenderColor
 
-//#if MC<12100
-//$$import net.minecraft.client.renderer.texture.DynamicTexture
-//#else
-//#if MC<=12111
-//$$import net.minecraft.client.gui.GuiGraphics
-//#else
 import net.minecraft.client.gui.GuiGraphicsExtractor
-//#endif
 import net.minecraft.client.renderer.texture.DynamicTexture
-//#endif
 
 abstract class BaseGUIRenderer {
     @JvmOverloads
     fun drawStringWithShadowRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         text: String,
         xPosition: Float,
         yPosition: Float,
@@ -40,20 +27,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawString(
-            //#if MC>=12100
             drawContext,
-            //#endif
             text, xPosition, yPosition, RGBAColor(red, green, blue, alpha).getLong(), textScale, renderBackground, true, maxWidth, zOffset
         )
     }
 
     @JvmOverloads
     fun drawStringWithShadowRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         text: String,
         xPosition: Float,
         yPosition: Float,
@@ -64,20 +45,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawString(
-            //#if MC>=12100
             drawContext,
-            //#endif
             text, xPosition, yPosition, RGBAColor.fromIntArray(colorArray).getLongRGBA(), textScale, renderBackground, true, maxWidth, zOffset
         )
     }
 
     @JvmOverloads
     fun drawStringWithShadowRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         text: String,
         xPosition: Float,
         yPosition: Float,
@@ -88,20 +63,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawString(
-            //#if MC>=12100
             drawContext,
-            //#endif
             text, xPosition, yPosition, color.getLongRGBA(), textScale, renderBackground, true, maxWidth, zOffset
         )
     }
 
     @JvmOverloads
     fun drawStringWithShadow(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         text: String,
         xPosition: Float,
         yPosition: Float,
@@ -112,20 +81,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawString(
-            //#if MC>=12100
             drawContext,
-            //#endif
             text, xPosition, yPosition, color, textScale, renderBackground, true, maxWidth, zOffset
         )
     }
 
     @JvmOverloads
     fun drawStringRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         text: String,
         xPosition: Float,
         yPosition: Float,
@@ -140,20 +103,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawString(
-            //#if MC>=12100
             drawContext,
-            //#endif
             text, xPosition, yPosition, RGBAColor(red, green, blue, alpha).getLong(), textScale, renderBackground, textShadow, maxWidth, zOffset
         )
     }
 
     @JvmOverloads
     fun drawStringRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         text: String,
         xPosition: Float,
         yPosition: Float,
@@ -165,20 +122,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawString(
-            //#if MC>=12100
             drawContext,
-            //#endif
             text, xPosition, yPosition, RGBAColor.fromIntArray(colorArray).getLongRGBA(), textScale, renderBackground, textShadow, maxWidth, zOffset
         )
     }
 
     @JvmOverloads
     fun drawStringRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         text: String,
         xPosition: Float,
         yPosition: Float,
@@ -190,19 +141,13 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawString(
-            //#if MC>=12100
             drawContext,
-            //#endif
             text, xPosition, yPosition, color.getLongRGBA(), textScale, renderBackground, textShadow, maxWidth, zOffset
         )
     }
 
     abstract fun drawString(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         text: String,
         xPosition: Float,
         yPosition: Float,
@@ -216,11 +161,7 @@ abstract class BaseGUIRenderer {
 
     @JvmOverloads
     fun drawLineRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         startX: Float,
         startY: Float,
         endX: Float,
@@ -233,20 +174,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawLine(
-            //#if MC>=12100
             drawContext,
-            //#endif
             startX, startY, endX, endY, RGBAColor(red, green, blue, alpha).getLong(), lineThickness, zOffset
         )
     }
 
     @JvmOverloads
     fun drawLineRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         startX: Float,
         startY: Float,
         endX: Float,
@@ -256,20 +191,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawLine(
-            //#if MC>=12100
             drawContext,
-            //#endif
             startX, startY, endX, endY, RGBAColor.fromIntArray(colorArray).getLongRGBA(), lineThickness, zOffset
         )
     }
 
     @JvmOverloads
     fun drawLineRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         startX: Float,
         startY: Float,
         endX: Float,
@@ -279,20 +208,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawLine(
-            //#if MC>=12100
             drawContext,
-            //#endif
             startX, startY, endX, endY, color.getLongRGBA(), lineThickness, zOffset
         )
     }
 
     @JvmOverloads
     fun drawLine(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         startX: Float,
         startY: Float,
         endX: Float,
@@ -315,19 +238,13 @@ abstract class BaseGUIRenderer {
             Pair(startX - offsetX, startY - offsetY)
         )
         _drawLine(
-            //#if MC>=12100
             drawContext,
-            //#endif
             vertexList, color, zOffset
         )
     }
 
     abstract fun _drawLine(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         vertexList: List<Pair<Float, Float>>,
         color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
         zOffset: Float = 0f,
@@ -335,11 +252,7 @@ abstract class BaseGUIRenderer {
 
     @JvmOverloads
     fun drawSquareRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         size: Float = 1f,
@@ -350,20 +263,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, size, size, RGBAColor(red, green, blue, alpha).getLong(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawSquareRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         size: Float = 1f,
@@ -371,20 +278,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, size, size, RGBAColor.fromIntArray(colorArray).getLongRGBA(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawSquareRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         size: Float = 1f,
@@ -392,20 +293,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, size, size, color.getLongRGBA(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawSquare(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         size: Float = 1f,
@@ -413,20 +308,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, size, size, color, zOffset
         )
     }
 
     @JvmOverloads
     fun drawRectRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         width: Float = 1f,
@@ -438,20 +327,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, width, height, RGBAColor(red, green, blue, alpha).getLong(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawRectRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         width: Float = 1f,
@@ -460,20 +343,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, width, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawRectRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         width: Float = 1f,
@@ -482,20 +359,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, width, height, color.getLongRGBA(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawRect(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         width: Float = 1f,
@@ -515,19 +386,13 @@ abstract class BaseGUIRenderer {
         )
 
         _drawRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             vertexList, color, zOffset
         )
     }
 
     abstract fun _drawRect(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         vertexList: List<Pair<Float, Float>>,
         color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
         zOffset: Float = 0f,
@@ -535,11 +400,7 @@ abstract class BaseGUIRenderer {
 
     @JvmOverloads
     fun drawRoundedRectRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         width: Float,
@@ -554,20 +415,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRoundedRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, width, height, radius, RGBAColor(red, green, blue, alpha).getLong(), flatCorners, segments, zOffset
         )
     }
 
     @JvmOverloads
     fun drawRoundedRectRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         width: Float,
@@ -579,20 +434,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRoundedRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, width, height, radius, RGBAColor.fromIntArray(colorArray).getLongRGBA(), flatCorners, segments, zOffset
         )
     }
 
     @JvmOverloads
     fun drawRoundedRectRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         width: Float = 1f,
@@ -604,20 +453,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawRoundedRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, width, height, radius, color.getLongRGBA(), flatCorners, segments, zOffset
         )
     }
 
     @JvmOverloads
     fun drawRoundedRect(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         width: Float = 1f,
@@ -691,19 +534,13 @@ abstract class BaseGUIRenderer {
         }
 
         _drawRoundedRect(
-            //#if MC>=12100
             drawContext,
-            //#endif
             x1, y1, x2, y2, vertexList, color, zOffset
         )
     }
 
     abstract fun _drawRoundedRect(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         x1: Float,
         y1: Float,
         x2: Float,
@@ -715,11 +552,7 @@ abstract class BaseGUIRenderer {
 
     @JvmOverloads
     fun drawSimpleGradientRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         x: Float,
         y: Float,
         width: Float,
@@ -738,20 +571,14 @@ abstract class BaseGUIRenderer {
         val startColor = RGBAColor(startRed, startGreen, startBlue, startAlpha).getLong()
         val endColor = RGBAColor(endRed, endGreen, endBlue, endAlpha).getLong()
         drawSimpleGradient(
-            //#if MC>=12100
             drawContext,
-            //#endif
             x, y, width, height, startColor, endColor, direction, zOffset
         )
     }
 
     @JvmOverloads
     fun drawSimpleGradientRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         x: Float,
         y: Float,
         width: Float,
@@ -764,20 +591,14 @@ abstract class BaseGUIRenderer {
         val startColor = RGBAColor.fromIntArray(startColorArray).getLong()
         val endColor = RGBAColor.fromIntArray(endColorArray).getLong()
         drawSimpleGradient(
-            //#if MC>=12100
             drawContext,
-            //#endif
             x, y, width, height, startColor, endColor, direction, zOffset
         )
     }
 
     @JvmOverloads
     fun drawSimpleGradient(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         x: Float,
         y: Float,
         width: Float,
@@ -789,20 +610,14 @@ abstract class BaseGUIRenderer {
     ) {
         val gradientColors = RenderUtils.getGradientColors(direction, startColor, endColor)
         drawGradient(
-            //#if MC>=12100
             drawContext,
-            //#endif
             x, y, width, height, gradientColors.topLeft, gradientColors.topRight, gradientColors.bottomLeft, gradientColors.bottomRight, direction, zOffset
         )
     }
 
     @JvmOverloads
     fun drawGradient(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         x: Float,
         y: Float,
         width: Float,
@@ -861,30 +676,20 @@ abstract class BaseGUIRenderer {
         }
 
         _drawGradient(
-            //#if MC>=12100
             drawContext,
-            //#endif
             vertexAndColorList, zOffset
         )
     }
 
     abstract fun _drawGradient(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         vertexAndColorList: List<Triple<Float, Float, Long>>,
         zOffset: Float = 0f,
     )
 
     @JvmOverloads
     fun drawSimpleCircleRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         radius: Float = 1f,
@@ -896,20 +701,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawCircle(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, radius, radius, RGBAColor(red, green, blue, alpha).getLong(), edges, 0f, 0f, 0f, zOffset
         )
     }
 
     @JvmOverloads
     fun drawSimpleCircleRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         radius: Float = 1f,
@@ -918,20 +717,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawCircle(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, radius, radius, RGBAColor.fromIntArray(colorArray).getLongRGBA(), edges, 0f, 0f, 0f, zOffset
         )
     }
 
     @JvmOverloads
     fun drawSimpleCircleRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         radius: Float = 1f,
@@ -940,20 +733,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawCircle(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, radius, radius, color.getLongRGBA(), edges, 0f, 0f, 0f, zOffset
         )
     }
 
     @JvmOverloads
     fun drawSimpleCircle(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         radius: Float = 1f,
@@ -962,20 +749,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawCircle(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, radius, radius, color, edges, 0f, 0f, 0f, zOffset
         )
     }
 
     @JvmOverloads
     fun drawCircleRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         xScale: Float = 1f,
@@ -991,20 +772,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawCircle(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, xScale, yScale, RGBAColor(red, green, blue, alpha).getLong(), edges, rotationDegrees, xRotationOffset, yRotationOffset, zOffset
         )
     }
 
     @JvmOverloads
     fun drawCircleRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         xScale: Float = 1f,
@@ -1017,20 +792,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawCircle(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, xScale, yScale, RGBAColor.fromIntArray(colorArray).getLongRGBA(), edges, rotationDegrees, xRotationOffset, yRotationOffset, zOffset
         )
     }
 
     @JvmOverloads
     fun drawCircleRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         xScale: Float = 1f,
@@ -1043,20 +812,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawCircle(
-            //#if MC>=12100
             drawContext,
-            //#endif
             xPosition, yPosition, xScale, yScale, color.getLongRGBA(), edges, rotationDegrees, xRotationOffset, yRotationOffset, zOffset
         )
     }
 
     @JvmOverloads
     fun drawCircle(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         xPosition: Float,
         yPosition: Float,
         xScale: Float = 1f,
@@ -1102,9 +865,7 @@ abstract class BaseGUIRenderer {
         val minY = yPosition - yScale
         val maxY = yPosition + yScale
         _drawCircle(
-            //#if MC>=12100
             drawContext,
-            //#endif
             minX, maxX,
             minY, maxY,
             vertexList, color, zOffset
@@ -1112,11 +873,7 @@ abstract class BaseGUIRenderer {
     }
 
     abstract fun _drawCircle(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         minX: Float,
         maxX: Float,
         minY: Float,
@@ -1128,11 +885,7 @@ abstract class BaseGUIRenderer {
 
     @JvmOverloads
     fun drawImageRGBA(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         image: Image,
         xPosition: Float,
         yPosition: Float,
@@ -1145,20 +898,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawImage(
-            //#if MC>=12100
             drawContext,
-            //#endif
             image, xPosition, yPosition, width, height, RGBAColor(red, green, blue, alpha).getLong(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawImageRGBAArray(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         image: Image,
         xPosition: Float,
         yPosition: Float,
@@ -1168,20 +915,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawImage(
-            //#if MC>=12100
             drawContext,
-            //#endif
             image, xPosition, yPosition, width, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawImageRenderColor(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         image: Image,
         xPosition: Float,
         yPosition: Float,
@@ -1191,20 +932,14 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     ) {
         drawImage(
-            //#if MC>=12100
             drawContext,
-            //#endif
             image, xPosition, yPosition, width, height, color.getLongRGBA(), zOffset
         )
     }
 
     @JvmOverloads
     fun drawImage(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
         image: Image,
         xPosition: Float,
         yPosition: Float,
@@ -1230,23 +965,15 @@ abstract class BaseGUIRenderer {
         )
 
         _drawImage(
-            //#if MC>=12100
             drawContext,
             image,
-            //#endif
             texture, vertexList, uvList, color, zOffset
         )
     }
 
     abstract fun _drawImage(
-        //#if MC>=26.1
         drawContext: GuiGraphicsExtractor,
-        //#elseif MC>=12000
-        //$$drawContext: GuiGraphics,
-        //#endif
-        //#if MC>=12000
         image: Image,
-        //#endif
         texture: DynamicTexture,
         vertexList: List<Pair<Float, Float>>,
         uvList: List<Pair<Float, Float>>,
@@ -1254,4 +981,3 @@ abstract class BaseGUIRenderer {
         zOffset: Float = 0f,
     )
 }
-//#endif

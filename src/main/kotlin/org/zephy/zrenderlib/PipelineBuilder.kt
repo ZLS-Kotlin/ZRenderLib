@@ -1,51 +1,23 @@
 package org.zephy.zrenderlib
 
-//#if MC>=12100
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.resources.Identifier
-
-//#if MC<=12105
-//$$import net.minecraft.util.TriState
-//$$import java.util.OptionalDouble
-//#endif
-
-//#if MC<=12110
-//$$import net.minecraft.client.renderer.RenderStateShard
-//#else
 import net.minecraft.client.renderer.rendertype.LayeringTransform
 import net.minecraft.client.renderer.rendertype.RenderSetup
+import java.util.Optional
+
 //#if MC<26.3
 //$$import com.mojang.blaze3d.textures.GpuTexture
-//#else
-import com.mojang.renderpearl.api.textures.GpuTexture
-//#endif
-//#endif
-
-//#if MC<=12111
-//$$import com.mojang.blaze3d.platform.DepthTestFunction
-//#else
-import java.util.Optional
-//#if MC<26.3
 //$$import com.mojang.blaze3d.pipeline.ColorTargetState
 //$$import com.mojang.blaze3d.pipeline.DepthStencilState
-//#else
-import com.mojang.renderpearl.api.pipeline.ColorTargetState
-import com.mojang.renderpearl.api.pipeline.DepthStencilState
-//#endif
-//#endif
-
-//#if MC>=26.2
-//#if MC<26.3
 //$$import com.mojang.blaze3d.GpuFormat
-//#else
-import com.mojang.renderpearl.api.GpuFormat
-//#endif
-//#endif
-
-//#if MC<26.3
 //$$import com.mojang.blaze3d.pipeline.RenderPipeline
 //$$import com.mojang.blaze3d.pipeline.BlendFunction
 //#else
+import com.mojang.renderpearl.api.textures.GpuTexture
+import com.mojang.renderpearl.api.pipeline.ColorTargetState
+import com.mojang.renderpearl.api.pipeline.DepthStencilState
+import com.mojang.renderpearl.api.GpuFormat
 import com.mojang.renderpearl.api.pipeline.RenderPipeline
 import com.mojang.renderpearl.api.pipeline.BlendFunction
 //#endif
@@ -55,21 +27,11 @@ object PipelineBuilder {
     private val pipelineList = mutableMapOf<String, RenderPipeline>()
     private var cull: Boolean? = null
 
-    //#if MC<=12111
-    //$$private var depthTestFunction: DepthTestFunction? = null
-    //$$private var blendFunction: BlendFunction? = null
-    //#else
     private var depthTestFunction: Optional<DepthStencilState> = Optional.empty()
     private var blendFunction: Optional<BlendFunction> = Optional.empty()
-    //#endif
 
-    //#if MC<=12110
-    //$$private var lineWidth: Float? = null
-    //$$private var layering: RenderStateShard.LayeringStateShard? = null
-    //#else
     private var layering: LayeringTransform? = null
     private var texture: GpuTexture? = null
-    //#endif
 
     private var textureIdentifier: Identifier? = null
     private var drawMode = DrawMode.QUADS
@@ -97,11 +59,7 @@ object PipelineBuilder {
 
     @JvmStatic
     fun disableBlend() = apply {
-        //#if MC<=12111
-        //$$blendFunction = null
-        //#else
         blendFunction = Optional.empty()
-        //#endif
     }
 
     @JvmStatic
@@ -130,49 +88,31 @@ object PipelineBuilder {
     }
 
     @JvmStatic
-    //#if MC<=12110
-    //$$fun setLayering(newValue: RenderStateShard.LayeringStateShard?) = apply {
-    //#else
     fun setLayering(newValue: LayeringTransform?) = apply {
-        //#endif
         layering = newValue
     }
 
     @JvmStatic
     fun setLineWidth(newValue: Float?) = apply {
-        //#if MC<=12110
-        //$$lineWidth = newValue
-        //#endif
     }
 
     @JvmStatic
     fun setTexture(newValue: Identifier?) = apply {
         textureIdentifier = newValue
     }
-    //#if MC>=12111
     @JvmStatic
     fun setTexture(newValue: GpuTexture?) = apply {
         texture = newValue
     }
-    //#endif
 
     @JvmStatic
-    //#if MC<=12111
-    //$$fun setDepthTestFunction(newValue: DepthTestFunction) = apply {
-    //$$    depthTestFunction = newValue
-    //#else
     fun setDepthTestFunction(newValue: DepthStencilState?) = apply {
         depthTestFunction = Optional.ofNullable(newValue)
-    //#endif
     }
 
     @JvmStatic
     fun setBlendFunction(newValue: BlendFunction) = apply {
-        //#if MC<=12111
-        //$$blendFunction = newValue
-        //#else
         blendFunction = Optional.of(newValue)
-        //#endif
     }
 
     @JvmStatic
@@ -188,40 +128,16 @@ object PipelineBuilder {
             val basePipeline = RenderPipeline
                 .builder(snippet.toMC())
                 .withLocation("${ZRenderLib.MOD_ID}/custom/pipelines/${location ?: hashCode()}")
-                //#if MC<26.2
-                //$$.withVertexFormat(vertexFormat.toMC(), drawMode.toMC())
-                //#else
                 .withVertexBinding(0, vertexFormat.toMC())
                 .withPrimitiveTopology(drawMode.toMC())
-                //#endif
 
-            //#if MC<=12111
-            //$$blendFunction?.let {
-            //$$    basePipeline.withBlend(it)
-            //$$} ?: basePipeline.withoutBlend()
-            //#else
-            //#if MC<26.2
-            //$$basePipeline.withColorTargetState(ColorTargetState(blendFunction, 15))
-            //#else
             basePipeline.withColorTargetState(0, ColorTargetState(blendFunction, GpuFormat.RGBA8_UNORM, 15))
-            //#endif
-            //#endif
 
             cull?.let {
                 basePipeline.withCull(cull!!)
             }
 
-            //#if MC<=12111
-            //$$depthTestFunction?.let {
-            //$$    when (it) {
-            //$$        DepthTestFunction.NO_DEPTH_TEST -> basePipeline.withDepthWrite(false)
-            //$$        else -> basePipeline.withDepthWrite(true)
-            //$$    }
-            //$$    basePipeline.withDepthTestFunction(it)
-            //$$}
-            //#else
             basePipeline.withDepthStencilState(depthTestFunction)
-            //#endif
 
             val pipeline = basePipeline.build()
             pipelineList[state()] = pipeline
@@ -237,59 +153,24 @@ object PipelineBuilder {
         try {
             if (layerList.containsKey(state())) return layerList[state()]!!
 
-            //#if MC<=12110
-            //$$val layerBuilder = RenderType.CompositeState.builder()
-            //#else
             val layerBuilder = RenderSetup.builder(build())
-            //#endif
 
             if (textureIdentifier != null) {
-                //#if MC<=12105
-                //$$layerBuilder.setTextureState(RenderStateShard.TextureStateShard(textureIdentifier!!, TriState.FALSE, false))
-                //#elseif MC<=12110
-                //$$layerBuilder.setTextureState(RenderStateShard.TextureStateShard(textureIdentifier!!, false))
-                //#else
                 layerBuilder.withTexture("${ZRenderLib.MOD_ID}/custom/textures/${location ?: hashCode()}", textureIdentifier!!)
-                //#endif
             }
-
-            //#if MC<=12105
-            //$$if (lineWidth != null) {
-            //$$    layerBuilder.setLineState(RenderStateShard.LineStateShard(OptionalDouble.of(lineWidth!!.toDouble())))
-            //$$}
-            //#endif
 
             if (layering != null) {
-                //#if MC<=12110
-                //$$layerBuilder.setLayeringState(layering!!)
-                //#else
                 layerBuilder.setLayeringTransform(layering!!)
-                //#endif
             }
 
-            //#if MC>=12111
-            //#if MC<=12111
-            //$$if (blendFunction != null) {
-            //#else
             if (blendFunction.isPresent) {
-            //#endif
                 layerBuilder.sortOnUpload()
             }
-            //#endif
 
-            //#if MC<=12110
-            //$$val layer = RenderType.create(
-            //$$    "zrenderlib/custom/layers/${location ?: hashCode()}",
-            //$$    bufferSize ?: RenderType.TRANSIENT_BUFFER_SIZE,
-            //$$    build(),
-            //$$    layerBuilder.createCompositeState(false),
-            //$$)
-            //#else
             val layer = createRenderLayer(
                 "${ZRenderLib.MOD_ID}/custom/layers/${location ?: hashCode()}",
                 layerBuilder.createRenderSetup(),
             )
-            //#endif
 
             layerList[state()] = layer
             return layer
@@ -298,7 +179,6 @@ object PipelineBuilder {
         }
     }
 
-    //#if MC>=12111
     private fun createRenderLayer(name: String, renderSetup: RenderSetup) =
         RenderType::class.java.declaredMethods.first {
             it.returnType == RenderType::class.java && it.parameterTypes.contentEquals(arrayOf(
@@ -306,18 +186,12 @@ object PipelineBuilder {
                 RenderSetup::class.java,
             ))
         }.apply { isAccessible = true }.invoke(null, name, renderSetup) as RenderType
-    //#endif
 
     @JvmStatic
     private fun reset() {
         cull = null
-        //#if MC<=12111
-        //$$depthTestFunction = null
-        //$$blendFunction = null
-        //#else
         depthTestFunction = Optional.empty()
         blendFunction = Optional.empty()
-        //#endif
         layering = null
         textureIdentifier = null
         drawMode = DrawMode.QUADS
@@ -325,11 +199,7 @@ object PipelineBuilder {
         snippet = RenderSnippet.POSITION_COLOR_SNIPPET
         location = null
         bufferSize = null
-        //#if MC<=12110
-        //$$lineWidth = null
-        //#else
         texture = null
-        //#endif
     }
 
     @JvmStatic
@@ -346,13 +216,8 @@ object PipelineBuilder {
                 "snippet=${snippet.name}, " +
                 "textureIdentifier=${textureIdentifier}, " +
                 "bufferSize=${bufferSize}, " +
-                //#if MC<=12110
-                //$$"lineWidth=${lineWidth}" +
-                //#else
                 "texture=${texture}" +
-                //#endif
             "]"
         )
     }
 }
-//#endif

@@ -1,17 +1,8 @@
 package org.zephy.zrenderlib
 
-//#if MC==10809 || MC>=12100
-//#if MC<12100
-//$$import javax.vecmath.Vector3f
-//$$import javax.vecmath.Vector3d
-//$$import kotlin.math.cos
-//$$import kotlin.math.sin
-//#else
-import net.minecraft.world.phys.Vec3
 import org.joml.Vector3f
 import org.zephy.zrenderlib.RenderUtils.setAndNormalize
 import org.zephy.zrenderlib.RenderUtils.tempNormal
-//#endif
 import org.zephy.zrenderlib.RenderUtils.RGBAColor
 import org.zephy.zrenderlib.RenderUtils.RenderColor
 
@@ -94,11 +85,7 @@ abstract class BaseWorldRenderer {
         lineThickness: Float = 1f,
     ): List<RenderUtils.WorldPositionVertex> {
         val vertexAndNormalList = mutableListOf<RenderUtils.WorldPositionVertex>()
-        //#if MC<12100
-        //$$val vectorCopy = null
-        //#else
         val vectorCopy = Vector3f(tempNormal.setAndNormalize(endX - startX, endY - startY, endZ - startZ))
-        //#endif
 
         vertexAndNormalList.add(RenderUtils.WorldPositionVertex(startX, startY, startZ, vectorCopy, lineThickness))
         vertexAndNormalList.add(RenderUtils.WorldPositionVertex(endX, endY, endZ, vectorCopy, lineThickness))
@@ -517,17 +504,12 @@ abstract class BaseWorldRenderer {
             )
         }
 
-        //#if MC<12100
-        //$$val vectorCopy = null
-        //#endif
 
         for (i in 0 until vertexes.size) {
             val p1 = vertexes[i]
             if (wireframe) {
                 val p2 = vertexes[(i + 1) % vertexes.size]
-                //#if MC>=12100
                 val vectorCopy = Vector3f(tempNormal.setAndNormalize(p1, p2))
-                //#endif
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p1.x, p1.y, p1.z, vectorCopy, lineThickness))
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p2.x, p2.y, p2.z, vectorCopy, lineThickness))
             } else {
@@ -860,9 +842,6 @@ abstract class BaseWorldRenderer {
         val vertexAndNormalList = mutableListOf<RenderUtils.WorldPositionVertex>()
         val cache = RenderUtils.getTrigCache(segments)
 
-        //#if MC<12100
-        //$$val vectorCopy = null
-        //#endif
 
         if (wireframe) {
             for (lat in 1 until segments) {
@@ -881,9 +860,7 @@ abstract class BaseWorldRenderer {
                     val x2 = xPosition + xScale * sinPhi * cosTheta2
                     val z2 = zPosition + zScale * sinPhi * sinTheta2
 
-                    //#if MC>=12100
                     val vectorCopy = Vector3f(tempNormal.setAndNormalize(x2 - x1, 0f, z2 - z1))
-                    //#endif
                     vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x1, y, z1, vectorCopy, lineThickness))
                     vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x2, y, z2, vectorCopy, lineThickness))
                 }
@@ -907,9 +884,7 @@ abstract class BaseWorldRenderer {
                     val y2 = yPosition + yScale * cosPhi2
                     val z2 = zPosition + zScale * sinPhi2 * sinTheta
 
-                    //#if MC>=12100
                     val vectorCopy = Vector3f(tempNormal.setAndNormalize(x2 - x1, y2 - y1, z2 - z1))
-                    //#endif
 
                     vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x1, y1, z1, vectorCopy, lineThickness))
                     vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x2, y2, z2, vectorCopy, lineThickness))
@@ -1559,28 +1534,19 @@ abstract class BaseWorldRenderer {
             topZ[i] = zPosition + topRadius * sinA
         }
 
-        //#if MC<12100
-        //$$val vectorCopy = null
-        //#endif
 
         if (wireframe) {
             for (i in 0 until segments) {
                 val next = (i + 1) % segments
-                //#if MC>=12100
                 var vectorCopy = Vector3f(tempNormal.setAndNormalize(topX[next] - topX[i], 0f, topZ[next] - topZ[i]))
-                //#endif
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[i], topY, topZ[i], vectorCopy, lineThickness))
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[next], topY, topZ[next], vectorCopy, lineThickness))
 
-                //#if MC>=12100
                 vectorCopy = Vector3f(tempNormal.setAndNormalize(bottomX[next] - bottomX[i], 0f, bottomZ[next] - bottomZ[i]))
-                //#endif
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[i], bottomY, bottomZ[i], vectorCopy, lineThickness))
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[next], bottomY, bottomZ[next], vectorCopy, lineThickness))
 
-                //#if MC>=12100
                 vectorCopy = Vector3f(tempNormal.setAndNormalize(topX[i] - bottomX[i], topY - bottomY, topZ[i] - bottomZ[i]))
-                //#endif
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[i], topY, topZ[i], vectorCopy, lineThickness))
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[i], bottomY, bottomZ[i], vectorCopy, lineThickness))
             }
@@ -1595,9 +1561,7 @@ abstract class BaseWorldRenderer {
         }
 
         if (bottomRadius > 0f) {
-            //#if MC>=12100
             val vectorCopy = Vector3f(0f, -1f, 0f)
-            //#endif
             for (i in 0 until segments) {
                 val next = (i + 1) % segments
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(xPosition, bottomY, zPosition, vectorCopy, lineThickness))
@@ -1609,9 +1573,7 @@ abstract class BaseWorldRenderer {
 
 
         if (topRadius > 0f) {
-            //#if MC>=12100
             val vectorCopy = Vector3f(0f, 1f, 0f)
-            //#endif
             for (i in 0 until segments) {
                 val next = (i + 1) % segments
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(xPosition, topY, zPosition, vectorCopy, lineThickness))
@@ -1960,17 +1922,12 @@ abstract class BaseWorldRenderer {
             )
         }
 
-        //#if MC<12100
-        //$$val vectorCopy = null
-        //#endif
 
         for (i in 0 until vertexes.size - if (wireframe) 1 else 0) {
             val p1 = vertexes[i]
             if (wireframe) {
                 val p2 = vertexes[i + 1]
-                //#if MC>=12100
                 val vectorCopy = Vector3f(tempNormal.setAndNormalize(p1, p2))
-                //#endif
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p1.x, p1.y, p1.z, vectorCopy, lineThickness))
                 vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p2.x, p2.y, p2.z, vectorCopy, lineThickness))
             } else {
@@ -2040,21 +1997,6 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        //#if MC<=12100
-        //$$val mc = ZRenderLib.getMinecraft()
-        //$$mc.thePlayer?.let { player ->
-        //$$    val x1: Double = player.lastTickPosX + (player.posX - player.lastTickPosX) * partialTicks
-        //$$    val y1: Double = player.getEyeHeight() + player.lastTickPosY + (player.posY - player.lastTickPosY) * partialTicks
-        //$$    val z1: Double = player.lastTickPosZ + (player.posZ - player.lastTickPosZ) * partialTicks
-        //$$    val yawRad = Math.toRadians(player.rotationYaw.toDouble())
-        //$$    val pitchRad = Math.toRadians(player.rotationPitch.toDouble())
-        //$$    val distance = 75.0
-        //$$    val startPos = Vector3d(
-        //$$        x1 - sin(yawRad) * cos(pitchRad) * distance,
-        //$$        y1 - sin(pitchRad) * distance,
-        //$$        z1 + cos(yawRad) * cos(pitchRad) * distance,
-        //$$    )
-        //#else
         val camera = RenderUtils.getCamera()
         val lookVec = camera.forwardVector()
         val cameraPos = RenderUtils.getCameraPos(camera)
@@ -2063,11 +2005,7 @@ abstract class BaseWorldRenderer {
             lookVec.y().toDouble(),
             lookVec.z().toDouble(),
         )
-        //#endif
         _drawTracer(partialTicks, startPos.x.toFloat(), startPos.y.toFloat(), startPos.z.toFloat(), xPosition, yPosition, zPosition, color, disableDepth, lineThickness)
-        //#if MC<=12100
-        //$$}
-        //#endif
     }
 
     abstract fun _drawTracer(
@@ -2083,4 +2021,3 @@ abstract class BaseWorldRenderer {
         lineThickness: Float = 1f,
     )
 }
-//#endif

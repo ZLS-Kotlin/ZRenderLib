@@ -1,20 +1,10 @@
 package org.zephy.zrenderlib
 
-//#if MC>=12109
 import com.mojang.blaze3d.systems.RenderSystem
-
-//#if MC<=12110
-//$$import com.mojang.blaze3d.textures.FilterMode
-//#endif
-
-//#if MC<26.2
-//$$import com.mojang.blaze3d.textures.TextureFormat
-//#elseif MC<26.3
-//$$import com.mojang.blaze3d.GpuFormat
-//#endif
 
 //#if MC<26.3
 //$$import com.mojang.blaze3d.textures.GpuTexture
+//$$import com.mojang.blaze3d.GpuFormat
 //#else
 import com.mojang.renderpearl.api.textures.GpuTexture
 import com.mojang.renderpearl.api.GpuFormat
@@ -44,11 +34,7 @@ class TemporaryTextureAllocator(
         }
 
         val device = RenderSystem.getDevice()
-        //#if MC<26.2
-        //$$val clearColor = 0
-        //#else
         val clearColor = org.joml.Vector4f(0f)
-        //#endif
         device.createCommandEncoder().clearColorAndDepthTextures(texture.texture, clearColor, texture.depthTexture, 1.0)
 
         usedAllocations.add(texture)
@@ -89,28 +75,16 @@ class TemporaryTextureAllocator(
         var texture = gpuDevice.createTexture(
             { "Pre-rendered texture" },
             GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_COPY_SRC or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING,
-            //#if MC<26.2
-            //$$TextureFormat.RGBA8,
-            //#else
             GpuFormat.RGBA8_UNORM,
-            //#endif
             width,
             height,
             1,
             1
-        ).apply {
-            //#if MC<12111
-            //$$setTextureFilter(FilterMode.NEAREST, false)
-            //#endif
-        }
+        )
         var depthTexture = gpuDevice.createTexture(
             { "Pre-rendered depth texture" },
             GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_COPY_SRC or GpuTexture.USAGE_RENDER_ATTACHMENT,
-            //#if MC<26.2
-            //$$TextureFormat.DEPTH32,
-            //#else
             GpuFormat.D32_FLOAT,
-            //#endif
             width,
             height,
             1,
@@ -128,4 +102,3 @@ class TemporaryTextureAllocator(
         }
     }
 }
-//#endif

@@ -1,11 +1,6 @@
 package org.zephy.zrenderlib
 
-//#if MC>=12100
-//#if MC<=12110
-//$$import net.minecraft.client.renderer.RenderType
-//#else
 import net.minecraft.client.renderer.rendertype.LayeringTransform
-//#endif
 
 object RenderPipelines {
     private fun createPipelineBuilder(
@@ -17,11 +12,7 @@ object RenderPipelines {
         return PipelineBuilder
             .begin(drawMode, vertexFormat, snippet)
             .setLocation(location)
-            //#if MC<=12110
-            //$$.setLayering(RenderType.NO_LAYERING)
-            //#else
             .setLayering(LayeringTransform.NO_LAYERING)
-            //#endif
             .disableCull()
             .enableBlend()
     }
@@ -35,11 +26,7 @@ object RenderPipelines {
         return PipelineBuilder
             .begin(drawMode, vertexFormat, snippet)
             .setLocation(location)
-            //#if MC<=12110
-            //$$.setLayering(RenderType.VIEW_OFFSET_Z_LAYERING)
-            //#else
             .setLayering(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
-            //#endif
             .disableCull()
             .disableDepth()
     }
@@ -142,4 +129,3 @@ object RenderPipelines {
         snippet: RenderSnippet = RenderSnippet.POSITION_TEX_COLOR_SNIPPET,
     ): PipelineBuilder = createESPPipelineBuilder("textured_quads_esp", drawMode, vertexFormat, snippet)
 }
-//#endif

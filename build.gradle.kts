@@ -12,7 +12,6 @@ loom {
     runConfigs {
         named("client") {
             ideConfigGenerated(true)
-            programArgs("--tweakClass", "gg.essential.loader.stage0.EssentialSetupTweaker")
         }
     }
 }
@@ -22,17 +21,7 @@ configurations.all {
     exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-serialization-core-jvm")
 }
 
-val embed by configurations.creating
-configurations.getByName("implementation").extendsFrom(embed)
-
 dependencies {
-    if (project.platform.mcVersion < 12100 && project.platform.mcVersion != 10809) return@dependencies
-
-    if (project.platform.mcVersion <= 12100) {
-        modCompileOnly("gg.essential:essential-$platform:4167+g4594ad6e6")
-        embed("gg.essential:loader-launchwrapper:1.2.3")
-    }
-
     modCompileOnly("org.zephy.zkeys:${project.name}:1.0.0") { isTransitive = false }
     include("org.zephy.zkeys:${project.name}:1.0.0") { isTransitive = false }
 }

@@ -1,6 +1,5 @@
 package org.zephy.zrenderlib
 
-//#if MC>=12100
 import net.minecraft.client.renderer.RenderPipelines
 
 //#if MC<26.3
@@ -10,16 +9,6 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline
 //#endif
 
 enum class RenderSnippet(val mcValue: RenderPipeline.Snippet) {
-    //#if MC<=12105
-    //$$MATRICES_SNIPPET(RenderPipelines.MATRICES_SNIPPET),
-    //$$FOG_NO_COLOR_SNIPPET(RenderPipelines.FOG_NO_COLOR_SNIPPET),
-    //$$FOG_SNIPPET(RenderPipelines.FOG_SNIPPET),
-    //$$MATRICES_COLOR_SNIPPET(RenderPipelines.MATRICES_COLOR_SNIPPET),
-    //$$MATRICES_COLOR_FOG_SNIPPET(RenderPipelines.MATRICES_COLOR_FOG_SNIPPET),
-    //$$MATRICES_COLOR_FOG_OFFSET_SNIPPET(RenderPipelines.MATRICES_COLOR_FOG_OFFSET_SNIPPET),
-    //$$MATRICES_COLOR_FOG_LIGHT_DIR_SNIPPET(RenderPipelines.MATRICES_COLOR_FOG_LIGHT_DIR_SNIPPET),
-    //#endif
-
     TERRAIN_SNIPPET(RenderPipelines.TERRAIN_SNIPPET),
     ENTITY_SNIPPET(RenderPipelines.ENTITY_SNIPPET),
     BEACON_BEAM_SNIPPET(RenderPipelines.BEACON_BEAM_SNIPPET),
@@ -43,4 +32,3 @@ enum class RenderSnippet(val mcValue: RenderPipeline.Snippet) {
         fun fromMC(mcValue: RenderPipeline.Snippet) = RenderSnippet.entries.first { it.mcValue == mcValue }
     }
 }
-//#endif

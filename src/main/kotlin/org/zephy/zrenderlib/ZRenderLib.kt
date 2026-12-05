@@ -1,49 +1,10 @@
 package org.zephy.zrenderlib
 
-//#if MC==10809 || MC>=12100
-//#if MC<12100
-//$$import net.minecraft.client.Minecraft
-//$$import net.minecraftforge.common.MinecraftForge
-//$$import net.minecraftforge.fml.common.Mod
-//$$import net.minecraftforge.fml.common.event.FMLPreInitializationEvent
-//$$import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
-//$$import net.minecraftforge.fml.common.gameevent.TickEvent
-//$$@Mod(
-//$$    modid = "zrenderlib",
-//$$    name = "ZRenderLib",
-//$$    version = "1.0.0",
-//$$    clientSideOnly = true,
-//$$    modLanguage = "Kotlin",
-//$$    modLanguageAdapter = "gg.essential.api.utils.KotlinAdapter"
-//$$)
-//$$object Client {
-//$$    @Mod.EventHandler
-//$$    fun preInit(event: FMLPreInitializationEvent) {
-//$$        listOf(this).forEach(MinecraftForge.EVENT_BUS::register)
-//$$    }
-//$$    @SubscribeEvent
-//$$    fun onTick(event: TickEvent.ClientTickEvent) {
-//$$        if (event.phase == TickEvent.Phase.END) return
-//$$        synchronized(tasks) {
-//$$            tasks.removeAll {
-//$$                if (it.delay-- <= 0) {
-//$$                    getMinecraft().addScheduledTask { it.callback() }
-//$$                    true
-//$$                } else {
-//$$                    false
-//$$                }
-//$$            }
-//$$        }
-//$$    }
-//#else
-import net.fabricmc.api.ClientModInitializer
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Options
 
 object ZRenderLib : ClientModInitializer {
     const val MOD_ID = "zrenderlib"
-
     internal val images = mutableListOf<Image>()
 
     override fun onInitializeClient() {
@@ -60,20 +21,14 @@ object ZRenderLib : ClientModInitializer {
             }
         }
     }
-//#endif
 
     private val tasks = mutableListOf<Task>()
 
     class Task(var delay: Int, val callback: () -> Unit)
 
     @JvmStatic
-    //#if MC<12100
-    //$$fun getMinecraft(): Minecraft = Minecraft.getMinecraft()
-    //#else
     fun getMinecraft(): Minecraft = Minecraft.getInstance()
-    //#endif
 
-    //#if MC>=12109
     @JvmStatic
     fun getSettings(): Options = getMinecraft().options
 
@@ -92,12 +47,13 @@ object ZRenderLib : ClientModInitializer {
         set(value) {
             guiScaleValue = value
         }
-    //#endif
 
     fun getImages(): List<Image> = images
+
     fun destroyImages() {
         images.forEach(Image::destroy)
     }
+
     fun clearImages() {
         images.clear()
     }
@@ -135,6 +91,4 @@ object ZRenderLib : ClientModInitializer {
         latch.await()
         return result!!
     }
-    //#endif
 }
-//#endif

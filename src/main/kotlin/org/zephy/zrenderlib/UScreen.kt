@@ -1,6 +1,5 @@
 package org.zephy.zrenderlib
 
-//#if MC>=12109
 import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
@@ -12,11 +11,7 @@ import org.zephy.zkeys.KeyModifiers
 import org.zephy.zkeys.toInt
 import org.zephy.zkeys.toModifiers
 
-//#if MC<=12111
-//$$import net.minecraft.client.gui.GuiGraphics
-//#else
 import net.minecraft.client.gui.GuiGraphicsExtractor
-//#endif
 
 abstract class UScreen(
     val restoreCurrentGuiOnClose: Boolean = false,
@@ -38,13 +33,8 @@ abstract class UScreen(
 
     private var renderer: Renderer? = null
 
-    //#if MC<=12111
-    //$$private var drawContexts = mutableListOf<GuiGraphics>()
-    //$$private inline fun <R> withDrawContext(matrixStack: UMatrixStack, block: (GuiGraphics) -> R) {
-    //#else
     private var drawContexts = mutableListOf<GuiGraphicsExtractor>()
     private inline fun <R> withDrawContext(matrixStack: UMatrixStack, block: (GuiGraphicsExtractor) -> R) {
-    //#endif
         val context = drawContexts.last()
         context.pose().pushMatrix()
         matrixStack.to3x2Joml(context.pose())
@@ -66,11 +56,7 @@ abstract class UScreen(
 
     override fun getTitle(): Component = Component.translatable(unlocalizedName ?: "")
 
-    //#if MC<=12111
-    //$$final override fun render(context: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
-    //#else
     final override fun extractRenderState(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-    //#endif
         val renderer = renderer ?: uCreateRenderer().also { renderer = it }
         if (renderer != null) {
             val renderState = uExtractRenderState(mouseX, mouseY, delta)
@@ -126,11 +112,7 @@ abstract class UScreen(
 
     final override fun charTyped(input: CharacterEvent): Boolean {
         val codepoint = input.codepoint
-        //#if MC<=12111
-        //$$val modifiers = input.modifiers.toModifiers()
-        //#else
         val modifiers = 0.toModifiers()
-        //#endif
         if (Character.isBmpCodePoint(codepoint)) {
             onKeyPressed(0, input.codepoint.toChar(), modifiers)
         } else if (Character.isValidCodePoint(codepoint)) {
@@ -191,11 +173,7 @@ abstract class UScreen(
     private var lastBackgroundMouseX = 0
     private var lastBackgroundMouseY = 0
     private var lastBackgroundDelta = 0f
-    //#if MC<=12111
-    //$$final override fun renderBackground(context: GuiGraphics, mouseX: Int, mouseY: Int, delta: Float) {
-    //#else
     final override fun extractBackground(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-    //#endif
         lastBackgroundMouseX = mouseX
         lastBackgroundMouseY = mouseY
         lastBackgroundDelta = delta
@@ -239,11 +217,7 @@ abstract class UScreen(
 
     open fun onDrawScreen(matrixStack: UMatrixStack, mouseX: Int, mouseY: Int, partialTicks: Float) {
         withDrawContext(matrixStack) { drawContext ->
-            //#if MC<=12111
-            //$$super.render(drawContext, mouseX, mouseY, partialTicks)
-            //#else
             super.extractRenderState(drawContext, mouseX, mouseY, partialTicks)
-            //#endif
         }
     }
 
@@ -252,11 +226,7 @@ abstract class UScreen(
             super.keyPressed(KeyEvent(keyCode, 0, modifiers.toInt()))
         }
         if (typedChar != 0.toChar()) {
-            //#if MC<=12111
-            //$$super.charTyped(CharacterEvent(typedChar.code, modifiers.toInt()))
-            //#else
             super.charTyped(CharacterEvent(typedChar.code))
-            //#endif
         }
     }
 
@@ -302,11 +272,7 @@ abstract class UScreen(
             drawContext.nextStratum()
             val orgProjectionMatrixBuffer = RenderSystem.getProjectionMatrixBuffer()!!
             val orgProjectionType = RenderSystem.getProjectionType()
-            //#if MC<=12111
-            //$$super.renderBackground(drawContext, lastBackgroundMouseX, lastBackgroundMouseY, lastBackgroundDelta)
-            //#else
             super.extractBackground(drawContext, lastBackgroundMouseX, lastBackgroundMouseY, lastBackgroundDelta)
-            //#endif
             @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
             RenderSystem.setProjectionMatrix(orgProjectionMatrixBuffer, orgProjectionType)
             drawContext.nextStratum()
@@ -335,27 +301,14 @@ abstract class UScreen(
     companion object {
         @JvmStatic
         val currentScreen: Screen?
-            //#if MC<26.2
-            //$$get() = ZRenderLib.getMinecraft().screen
-            //#else
             get() = ZRenderLib.getMinecraft().gui.screen()
-            //#endif
 
         @JvmStatic
         fun displayScreen(screen: Screen?) {
             val mc = ZRenderLib.getMinecraft()
-            //#if MC>=12110
             mc.execute {
-            //#endif
-                //#if MC<26.2
-                //$$mc.setScreen(screen)
-                //#else
                 mc.gui.setScreen(screen)
-                //#endif
-            //#if MC>=12110
             }
-            //#endif
         }
     }
 }
-//#endif
