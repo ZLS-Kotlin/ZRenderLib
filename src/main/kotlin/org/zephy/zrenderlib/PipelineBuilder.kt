@@ -4,17 +4,16 @@ import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.resources.Identifier
 import net.minecraft.client.renderer.rendertype.LayeringTransform
 import net.minecraft.client.renderer.rendertype.RenderSetup
+import java.util.IdentityHashMap
 import java.util.Optional
 
 //#if MC<26.3
-//$$import com.mojang.blaze3d.textures.GpuTexture
 //$$import com.mojang.blaze3d.pipeline.ColorTargetState
 //$$import com.mojang.blaze3d.pipeline.DepthStencilState
 //$$import com.mojang.blaze3d.GpuFormat
 //$$import com.mojang.blaze3d.pipeline.RenderPipeline
 //$$import com.mojang.blaze3d.pipeline.BlendFunction
 //#else
-import com.mojang.renderpearl.api.textures.GpuTexture
 import com.mojang.renderpearl.api.pipeline.ColorTargetState
 import com.mojang.renderpearl.api.pipeline.DepthStencilState
 import com.mojang.renderpearl.api.GpuFormat
@@ -22,202 +21,135 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline
 import com.mojang.renderpearl.api.pipeline.BlendFunction
 //#endif
 
-object PipelineBuilder {
-    private val layerList = mutableMapOf<String, RenderType>()
-    private val pipelineList = mutableMapOf<String, RenderPipeline>()
-    private var cull: Boolean? = null
+class PipelineBuilder private constructor(
+    private val drawMode: DrawMode,
+    private val vertexFormat: VertexFormat,
+    private val snippet: RenderSnippet,
+) {
+    private data class State(
+        val location: String?,
+        val cull: Boolean?,
+        val depth: Optional<DepthStencilState>,
+        val blend: Optional<BlendFunction>,
+        val layering: LayeringTransform?,
+        val drawMode: DrawMode,
+        val vertexFormat: VertexFormat,
+        val snippet: RenderSnippet,
+        val textureIdentifier: Identifier?,
+    ) {
+        val name: String get() = "${location ?: "custom"}_${Integer.toHexString(hashCode())}"
+    }
 
+    private var cull: Boolean? = null
     private var depthTestFunction: Optional<DepthStencilState> = Optional.empty()
     private var blendFunction: Optional<BlendFunction> = Optional.empty()
-
     private var layering: LayeringTransform? = null
-    private var texture: GpuTexture? = null
-
     private var textureIdentifier: Identifier? = null
-    private var drawMode = DrawMode.QUADS
-    private var vertexFormat = VertexFormat.POSITION_COLOR
-    private var snippet = RenderSnippet.POSITION_COLOR_SNIPPET
     private var location: String? = null
-    private var bufferSize: Int? = null
 
-    @JvmStatic
-    @JvmOverloads
-    fun begin(
-        drawMode: DrawMode = DrawMode.QUADS,
-        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
-        snippet: RenderSnippet = RenderSnippet.POSITION_COLOR_SNIPPET,
-    ) = apply {
-        this.drawMode = drawMode
-        this.vertexFormat = vertexFormat
-        this.snippet = snippet
-    }
+    fun enableBlend() = setBlendFunction(BlendFunction.TRANSLUCENT)
 
-    @JvmStatic
-    fun enableBlend() = apply {
-        setBlendFunction(BlendFunction.TRANSLUCENT)
-    }
-
-    @JvmStatic
     fun disableBlend() = apply {
         blendFunction = Optional.empty()
     }
 
-    @JvmStatic
     fun enableCull() = apply {
         cull = true
     }
 
-    @JvmStatic
     fun disableCull() = apply {
         cull = false
     }
 
-    @JvmStatic
-    fun enableDepth() = apply {
-        RenderUtils.depthFunc(RenderUtils.getDepthTestFunctionFromInt(0x203)) // LEQUAL_DEPTH_TEST, LESS_THAN_OR_EQUAL
-    }
+    fun enableDepth() = setDepthTestFunction(DepthStencilState.DEFAULT)
 
-    @JvmStatic
-    fun disableDepth() = apply {
-        RenderUtils.depthFunc(RenderUtils.getDepthTestFunctionFromInt(0x207)) // NO_DEPTH_TEST, ALWAYS_PASS
-    }
+    fun disableDepth() = setDepthTestFunction(RenderUtils.getDepthTestFunctionFromInt(0x207)) // GL_ALWAYS
 
-    @JvmStatic
     fun setLocation(newValue: String?) = apply {
         location = newValue
     }
 
-    @JvmStatic
     fun setLayering(newValue: LayeringTransform?) = apply {
         layering = newValue
     }
 
-    @JvmStatic
-    fun setLineWidth(newValue: Float?) = apply {
-    }
-
-    @JvmStatic
     fun setTexture(newValue: Identifier?) = apply {
         textureIdentifier = newValue
     }
-    @JvmStatic
-    fun setTexture(newValue: GpuTexture?) = apply {
-        texture = newValue
-    }
 
-    @JvmStatic
     fun setDepthTestFunction(newValue: DepthStencilState?) = apply {
         depthTestFunction = Optional.ofNullable(newValue)
     }
 
-    @JvmStatic
     fun setBlendFunction(newValue: BlendFunction) = apply {
         blendFunction = Optional.of(newValue)
     }
 
-    @JvmStatic
-    fun setBufferSize(size: Int) = apply {
-        bufferSize = size
+    internal fun applyRenderUtilsState() = apply {
+        RenderUtils.cullOverride?.let { cull = it }
+        RenderUtils.depthOverride?.let { depthTestFunction = Optional.of(it) }
+        RenderUtils.blendOverride?.let { blendFunction = it }
     }
 
-    @JvmStatic
-    fun build(): RenderPipeline {
-        try {
-            if (pipelineList.containsKey(state())) return pipelineList[state()]!!
+    fun build(): RenderPipeline = pipeline(state())
 
-            val basePipeline = RenderPipeline
-                .builder(snippet.toMC())
-                .withLocation("${ZRenderLib.MOD_ID}/custom/pipelines/${location ?: hashCode()}")
-                .withVertexBinding(0, vertexFormat.toMC())
-                .withPrimitiveTopology(drawMode.toMC())
-
-            basePipeline.withColorTargetState(0, ColorTargetState(blendFunction, GpuFormat.RGBA8_UNORM, 15))
-
-            cull?.let {
-                basePipeline.withCull(cull!!)
-            }
-
-            basePipeline.withDepthStencilState(depthTestFunction)
-
-            val pipeline = basePipeline.build()
-            pipelineList[state()] = pipeline
-
-            return pipeline
-        } finally {
-            reset()
-        }
-    }
-
-    @JvmStatic
     fun layer(): RenderType {
-        try {
-            if (layerList.containsKey(state())) return layerList[state()]!!
-
-            val layerBuilder = RenderSetup.builder(build())
-
-            if (textureIdentifier != null) {
-                layerBuilder.withTexture("${ZRenderLib.MOD_ID}/custom/textures/${location ?: hashCode()}", textureIdentifier!!)
+        val state = state()
+        return layers.getOrPut(state) {
+            val pipe = pipeline(state)
+            val fullName = "${ZRenderLib.MOD_ID}/custom/layers/${state.name}"
+            val setup = RenderSetup.builder(pipe)
+            state.textureIdentifier?.let { setup.withTexture("Sampler0", it) }
+            state.layering?.let { setup.setLayeringTransform(it) }
+            val renderType = RenderType.create(fullName, setup.createRenderSetup())
+            if (state.textureIdentifier == null) {
+                untexturedMeta[renderType] = LayerMeta(fullName, pipe, state.layering ?: LayeringTransform.NO_LAYERING)
             }
-
-            if (layering != null) {
-                layerBuilder.setLayeringTransform(layering!!)
-            }
-
-            if (blendFunction.isPresent) {
-                layerBuilder.sortOnUpload()
-            }
-
-            val layer = createRenderLayer(
-                "${ZRenderLib.MOD_ID}/custom/layers/${location ?: hashCode()}",
-                layerBuilder.createRenderSetup(),
-            )
-
-            layerList[state()] = layer
-            return layer
-        } finally {
-            reset()
+            renderType
         }
     }
 
-    private fun createRenderLayer(name: String, renderSetup: RenderSetup) =
-        RenderType::class.java.declaredMethods.first {
-            it.returnType == RenderType::class.java && it.parameterTypes.contentEquals(arrayOf(
-                String::class.java,
-                RenderSetup::class.java,
-            ))
-        }.apply { isAccessible = true }.invoke(null, name, renderSetup) as RenderType
+    private fun state() = State(
+        location, cull, depthTestFunction, blendFunction, layering,
+        drawMode, vertexFormat, snippet, textureIdentifier,
+    )
 
-    @JvmStatic
-    private fun reset() {
-        cull = null
-        depthTestFunction = Optional.empty()
-        blendFunction = Optional.empty()
-        layering = null
-        textureIdentifier = null
-        drawMode = DrawMode.QUADS
-        vertexFormat = VertexFormat.POSITION_COLOR
-        snippet = RenderSnippet.POSITION_COLOR_SNIPPET
-        location = null
-        bufferSize = null
-        texture = null
-    }
+    override fun toString(): String =
+        "PipelineBuilder[location=$location, cull=$cull, depth=$depthTestFunction, blend=$blendFunction, " +
+            "layering=$layering, drawMode=${drawMode.name}, vertexFormat=${vertexFormat.name}, snippet=${snippet.name}, " +
+            "textureIdentifier=$textureIdentifier]"
 
-    @JvmStatic
-    fun state(): String {
-        return (
-            "PipelineBuilder[" +
-                "location=$location, " +
-                "cull=$cull, " +
-                "depth=$depthTestFunction, " +
-                "blend=$blendFunction, " +
-                "layering=$layering, " +
-                "drawMode=${drawMode.name}, " +
-                "vertexFormat=${vertexFormat.name}, " +
-                "snippet=${snippet.name}, " +
-                "textureIdentifier=${textureIdentifier}, " +
-                "bufferSize=${bufferSize}, " +
-                "texture=${texture}" +
-            "]"
-        )
+    internal class LayerMeta(
+        val name: String,
+        val pipeline: RenderPipeline,
+        val layering: LayeringTransform,
+    )
+
+    companion object {
+        private val layers = HashMap<State, RenderType>()
+        private val pipelines = HashMap<State, RenderPipeline>()
+        private val untexturedMeta = IdentityHashMap<RenderType, LayerMeta>()
+
+        internal fun untexturedMeta(layer: RenderType): LayerMeta? = untexturedMeta[layer]
+
+        @JvmStatic
+        @JvmOverloads
+        fun begin(
+            drawMode: DrawMode = DrawMode.QUADS,
+            vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
+            snippet: RenderSnippet = RenderSnippet.POSITION_COLOR_SNIPPET,
+        ) = PipelineBuilder(drawMode, vertexFormat, snippet)
+
+        private fun pipeline(state: State): RenderPipeline = pipelines.getOrPut(state) {
+            val builder = RenderPipeline
+                .builder(state.snippet.toMC())
+                .withLocation("${ZRenderLib.MOD_ID}/custom/pipelines/${state.name}")
+                .withVertexBinding(0, state.vertexFormat.toMC())
+                .withPrimitiveTopology(state.drawMode.toMC())
+                .withColorTargetState(0, ColorTargetState(state.blend, GpuFormat.RGBA8_UNORM, 15))
+                .withDepthStencilState(state.depth)
+            state.cull?.let(builder::withCull)
+            builder.build()
+        }
     }
 }

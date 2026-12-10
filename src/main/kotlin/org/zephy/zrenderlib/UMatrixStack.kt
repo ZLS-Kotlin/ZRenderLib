@@ -121,8 +121,10 @@ class UMatrixStack private constructor(
 
     private inline fun <R> withGlobalStackPushed(block: () -> R): R {
         val mvStack = RenderSystem.getModelViewStack()
+        RenderUtils.flush()
         mvStack.pushMatrix()
         return block().also {
+            RenderUtils.flush()
             mvStack.popMatrix()
         }
     }

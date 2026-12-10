@@ -1,9 +1,8 @@
 package org.zephy.zrenderlib
 
-import org.joml.Vector3f
-import org.zephy.zrenderlib.RenderUtils.setAndNormalize
-import org.zephy.zrenderlib.RenderUtils.tempNormal
-import org.zephy.zrenderlib.RenderUtils.RGBAColor
+import com.mojang.blaze3d.vertex.VertexConsumer
+import kotlin.math.sqrt
+import net.minecraft.client.renderer.rendertype.RenderType
 import org.zephy.zrenderlib.RenderUtils.RenderColor
 
 abstract class BaseWorldRenderer {
@@ -24,7 +23,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         maxWidth: Int = 512,
     ) {
-        drawString(text, xPosition, yPosition, zPosition, RGBAColor(red, green, blue, alpha).getLong(), scale, renderBackground, centered, textShadow, disableDepth, maxWidth)
+        drawString(text, xPosition, yPosition, zPosition, RenderColor(red, green, blue, alpha).getLong(), scale, renderBackground, centered, textShadow, disableDepth, maxWidth)
     }
 
     @JvmOverloads
@@ -41,7 +40,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         maxWidth: Int = 512,
     ) {
-        drawString(text, xPosition, yPosition, zPosition, RGBAColor.fromIntArray(colorArray).getLongRGBA(), scale, renderBackground, centered, textShadow, disableDepth, maxWidth)
+        drawString(text, xPosition, yPosition, zPosition, RenderColor.fromIntArray(colorArray).getLongRGBA(), scale, renderBackground, centered, textShadow, disableDepth, maxWidth)
     }
 
     @JvmOverloads
@@ -50,7 +49,7 @@ abstract class BaseWorldRenderer {
         xPosition: Float,
         yPosition: Float,
         zPosition: Float,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         scale: Float = 1f,
         renderBackground: Boolean = false,
         centered: Boolean = false,
@@ -75,24 +74,6 @@ abstract class BaseWorldRenderer {
         maxWidth: Int = 512
     )
 
-    private fun getLinePositions(
-        startX: Float,
-        startY: Float,
-        startZ: Float,
-        endX: Float,
-        endY: Float,
-        endZ: Float,
-        lineThickness: Float = 1f,
-    ): List<RenderUtils.WorldPositionVertex> {
-        val vertexAndNormalList = mutableListOf<RenderUtils.WorldPositionVertex>()
-        val vectorCopy = Vector3f(tempNormal.setAndNormalize(endX - startX, endY - startY, endZ - startZ))
-
-        vertexAndNormalList.add(RenderUtils.WorldPositionVertex(startX, startY, startZ, vectorCopy, lineThickness))
-        vertexAndNormalList.add(RenderUtils.WorldPositionVertex(endX, endY, endZ, vectorCopy, lineThickness))
-
-        return vertexAndNormalList
-    }
-
     @JvmOverloads
     fun drawLineRGBA(
         startX: Float,
@@ -108,7 +89,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawLine(startX, startY, startZ, endX, endY, endZ, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, lineThickness)
+        drawLine(startX, startY, startZ, endX, endY, endZ, RenderColor(red, green, blue, alpha).getLong(), disableDepth, lineThickness)
     }
 
     @JvmOverloads
@@ -123,7 +104,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawLine(startX, startY, startZ, endX, endY, endZ, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, lineThickness)
+        drawLine(startX, startY, startZ, endX, endY, endZ, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, lineThickness)
     }
 
     @JvmOverloads
@@ -134,7 +115,7 @@ abstract class BaseWorldRenderer {
         endX: Float,
         endY: Float,
         endZ: Float,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
@@ -153,15 +134,10 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        val vertexAndNormalList = getLinePositions(startX, startY, startZ, endX, endY, endZ, lineThickness)
-        _drawLine(vertexAndNormalList, color, disableDepth)
+        Shape.begin(RenderLayers.lines(disableDepth), color, lineThickness)
+        Shape.line(startX, startY, startZ, endX, endY, endZ)
+        Shape.end()
     }
-
-    abstract fun _drawLine(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-    )
 
     @JvmOverloads
     fun drawSimpleWireframeCubeRGBA(
@@ -176,7 +152,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawBox(xPosition, yPosition, zPosition, size, size, size, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, wireframe = true, lineThickness)
+        drawBox(xPosition, yPosition, zPosition, size, size, size, RenderColor(red, green, blue, alpha).getLong(), disableDepth, wireframe = true, lineThickness)
     }
 
     @JvmOverloads
@@ -189,7 +165,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawBox(xPosition, yPosition, zPosition, size, size, size, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe = true, lineThickness)
+        drawBox(xPosition, yPosition, zPosition, size, size, size, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe = true, lineThickness)
     }
 
     @JvmOverloads
@@ -198,7 +174,7 @@ abstract class BaseWorldRenderer {
         yPosition: Float,
         zPosition: Float,
         size: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
@@ -233,7 +209,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawBox(xPosition, yPosition, zPosition, width, height, depth, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, wireframe = true, lineThickness)
+        drawBox(xPosition, yPosition, zPosition, width, height, depth, RenderColor(red, green, blue, alpha).getLong(), disableDepth, wireframe = true, lineThickness)
     }
 
     @JvmOverloads
@@ -248,7 +224,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawBox(xPosition, yPosition, zPosition, width, height, depth, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe = true, lineThickness)
+        drawBox(xPosition, yPosition, zPosition, width, height, depth, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe = true, lineThickness)
     }
 
     @JvmOverloads
@@ -259,7 +235,7 @@ abstract class BaseWorldRenderer {
         width: Float = 1f,
         height: Float = 1f,
         depth: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
@@ -293,7 +269,7 @@ abstract class BaseWorldRenderer {
         alpha: Int = 255,
         disableDepth: Boolean = false,
     ) {
-        drawBox(xPosition, yPosition, zPosition, size, size, size, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, wireframe = false)
+        drawBox(xPosition, yPosition, zPosition, size, size, size, RenderColor(red, green, blue, alpha).getLong(), disableDepth, wireframe = false)
     }
 
     @JvmOverloads
@@ -305,7 +281,7 @@ abstract class BaseWorldRenderer {
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
         disableDepth: Boolean = false,
     ) {
-        drawBox(xPosition, yPosition, zPosition, size, size, size, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe = false)
+        drawBox(xPosition, yPosition, zPosition, size, size, size, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe = false)
     }
 
     @JvmOverloads
@@ -314,7 +290,7 @@ abstract class BaseWorldRenderer {
         yPosition: Float,
         zPosition: Float,
         size: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
     ) {
         drawBox(xPosition, yPosition, zPosition, size, size, size, color.getLongRGBA(), disableDepth, wireframe = false)
@@ -346,7 +322,7 @@ abstract class BaseWorldRenderer {
         alpha: Int = 255,
         disableDepth: Boolean = false,
     ) {
-        drawBox(xPosition, yPosition, zPosition, width, height, depth, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, wireframe = false)
+        drawBox(xPosition, yPosition, zPosition, width, height, depth, RenderColor(red, green, blue, alpha).getLong(), disableDepth, wireframe = false)
     }
 
     @JvmOverloads
@@ -360,7 +336,7 @@ abstract class BaseWorldRenderer {
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
         disableDepth: Boolean = false,
     ) {
-        drawBox(xPosition, yPosition, zPosition, width, height, depth, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe = false)
+        drawBox(xPosition, yPosition, zPosition, width, height, depth, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe = false)
     }
 
     @JvmOverloads
@@ -371,7 +347,7 @@ abstract class BaseWorldRenderer {
         width: Float = 1f,
         height: Float = 1f,
         depth: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
     ) {
         drawBox(xPosition, yPosition, zPosition, width, height, depth, color.getLongRGBA(), disableDepth, wireframe = false)
@@ -407,7 +383,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawBox(xPosition, yPosition, zPosition, width, height, depth, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, wireframe, lineThickness)
+        drawBox(xPosition, yPosition, zPosition, width, height, depth, RenderColor(red, green, blue, alpha).getLong(), disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -423,7 +399,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawBox(xPosition, yPosition, zPosition, width, height, depth, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe, lineThickness)
+        drawBox(xPosition, yPosition, zPosition, width, height, depth, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -434,7 +410,7 @@ abstract class BaseWorldRenderer {
         width: Float = 1f,
         height: Float = 1f,
         depth: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
@@ -455,77 +431,37 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        val vertexAndNormalList = mutableListOf<RenderUtils.WorldPositionVertex>()
         val hw = width / 2f
         val hh = height / 2f
         val hd = depth / 2f
 
-        val x0 = xPosition - hw
-        val x1 = xPosition + hw
-        val y0 = yPosition - hh
-        val y1 = yPosition + hh
-        val z0 = zPosition - hd
-        val z1 = zPosition + hd
-
-        val vertexes = when {
-            wireframe -> listOf(
-                Vector3f(x0, y0, z0),
-                Vector3f(x1, y0, z0),
-                Vector3f(x1, y1, z0),
-                Vector3f(x0, y1, z0),
-                Vector3f(x1, y1, z0),
-                Vector3f(x1, y1, z1),
-                Vector3f(x0, y1, z1),
-                Vector3f(x1, y1, z1),
-                Vector3f(x1, y0, z1),
-                Vector3f(x0, y0, z1),
-                Vector3f(x0, y1, z1),
-                Vector3f(x0, y1, z0),
-                Vector3f(x0, y0, z0),
-                Vector3f(x0, y0, z1),
-                Vector3f(x1, y0, z1),
-                Vector3f(x1, y0, z0),
-            )
-            else -> listOf(
-                Vector3f(x0, y0, z0),
-                Vector3f(x1, y0, z0),
-                Vector3f(x0, y1, z0),
-                Vector3f(x1, y1, z0),
-                Vector3f(x1, y1, z1),
-                Vector3f(x1, y0, z0),
-                Vector3f(x1, y0, z1),
-                Vector3f(x0, y0, z0),
-                Vector3f(x0, y0, z1),
-                Vector3f(x0, y1, z0),
-                Vector3f(x0, y1, z1),
-                Vector3f(x1, y1, z1),
-                Vector3f(x0, y0, z1),
-                Vector3f(x1, y0, z1),
-            )
+        if (wireframe) {
+            Shape.begin(RenderLayers.lines(disableDepth), color, lineThickness)
+            Shape.setOrigin(xPosition, yPosition, zPosition)
+            Shape.lineLocal(-hw, -hh, -hd, hw, -hh, -hd)
+            Shape.lineLocal(hw, -hh, -hd, hw, -hh, hd)
+            Shape.lineLocal(hw, -hh, hd, -hw, -hh, hd)
+            Shape.lineLocal(-hw, -hh, hd, -hw, -hh, -hd)
+            Shape.lineLocal(-hw, hh, -hd, hw, hh, -hd)
+            Shape.lineLocal(hw, hh, -hd, hw, hh, hd)
+            Shape.lineLocal(hw, hh, hd, -hw, hh, hd)
+            Shape.lineLocal(-hw, hh, hd, -hw, hh, -hd)
+            Shape.lineLocal(-hw, -hh, -hd, -hw, hh, -hd)
+            Shape.lineLocal(hw, -hh, -hd, hw, hh, -hd)
+            Shape.lineLocal(hw, -hh, hd, hw, hh, hd)
+            Shape.lineLocal(-hw, -hh, hd, -hw, hh, hd)
+        } else {
+            Shape.begin(RenderLayers.quads(disableDepth), color)
+            Shape.setOrigin(xPosition, yPosition, zPosition)
+            Shape.quadLocal(-hw, -hh, -hd, -hw, hh, -hd, hw, hh, -hd, hw, -hh, -hd)
+            Shape.quadLocal(-hw, -hh, hd, hw, -hh, hd, hw, hh, hd, -hw, hh, hd)
+            Shape.quadLocal(-hw, -hh, -hd, -hw, -hh, hd, -hw, hh, hd, -hw, hh, -hd)
+            Shape.quadLocal(hw, -hh, -hd, hw, hh, -hd, hw, hh, hd, hw, -hh, hd)
+            Shape.quadLocal(-hw, -hh, -hd, hw, -hh, -hd, hw, -hh, hd, -hw, -hh, hd)
+            Shape.quadLocal(-hw, hh, -hd, -hw, hh, hd, hw, hh, hd, hw, hh, -hd)
         }
-
-
-        for (i in 0 until vertexes.size) {
-            val p1 = vertexes[i]
-            if (wireframe) {
-                val p2 = vertexes[(i + 1) % vertexes.size]
-                val vectorCopy = Vector3f(tempNormal.setAndNormalize(p1, p2))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p1.x, p1.y, p1.z, vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p2.x, p2.y, p2.z, vectorCopy, lineThickness))
-            } else {
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p1.x, p1.y, p1.z, null, lineThickness))
-            }
-        }
-
-        _drawBox(vertexAndNormalList, color, disableDepth, wireframe)
+        Shape.end()
     }
-
-    abstract fun _drawBox(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-        wireframe: Boolean,
-    )
 
     @JvmOverloads
     fun drawSimpleSolidSphereRGBA(
@@ -540,7 +476,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 32,
         disableDepth: Boolean = false,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, radius, radius, radius, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
+        drawSphere(xPosition, yPosition, zPosition, radius, radius, radius, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -553,7 +489,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 32,
         disableDepth: Boolean = false,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, radius, radius, radius, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
+        drawSphere(xPosition, yPosition, zPosition, radius, radius, radius, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -562,7 +498,7 @@ abstract class BaseWorldRenderer {
         yPosition: Float,
         zPosition: Float,
         radius: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 32,
         disableDepth: Boolean = false,
     ) {
@@ -597,7 +533,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 32,
         disableDepth: Boolean = false,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
+        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -612,7 +548,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 32,
         disableDepth: Boolean = false,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
+        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -623,7 +559,7 @@ abstract class BaseWorldRenderer {
         xScale: Float = 1f,
         yScale: Float = 1f,
         zScale: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 32,
         disableDepth: Boolean = false,
     ) {
@@ -659,7 +595,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, radius, radius, radius, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
+        drawSphere(xPosition, yPosition, zPosition, radius, radius, radius, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -673,7 +609,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, radius, radius, radius, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
+        drawSphere(xPosition, yPosition, zPosition, radius, radius, radius, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -682,7 +618,7 @@ abstract class BaseWorldRenderer {
         yPosition: Float,
         zPosition: Float,
         radius: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 32,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
@@ -720,7 +656,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
+        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -736,7 +672,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
+        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -747,7 +683,7 @@ abstract class BaseWorldRenderer {
         xScale: Float = 1f,
         yScale: Float = 1f,
         zScale: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 32,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
@@ -788,7 +724,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, wireframe, lineThickness)
+        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -805,7 +741,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, wireframe, lineThickness)
+        drawSphere(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -816,7 +752,7 @@ abstract class BaseWorldRenderer {
         xScale: Float = 1f,
         yScale: Float = 1f,
         zScale: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 32,
         disableDepth: Boolean = false,
         wireframe: Boolean = false,
@@ -839,103 +775,24 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        val vertexAndNormalList = mutableListOf<RenderUtils.WorldPositionVertex>()
         val cache = RenderUtils.getTrigCache(segments)
-
+        val sinPhi = cache.sinPhi
+        val cosPhi = cache.cosPhi
+        val cosTheta = cache.cosTheta
+        val sinTheta = cache.sinTheta
+        val lonCount = segments * 2
 
         if (wireframe) {
-            for (lat in 1 until segments) {
-                val sinPhi = cache.sinPhi[lat]
-                val cosPhi = cache.cosPhi[lat]
-                val y = yPosition + yScale * cosPhi
-                for (lon in 0 until (segments * 2)) {
-                    val cosTheta1 = cache.cosTheta[lon]
-                    val sinTheta1 = cache.sinTheta[lon]
-                    val cosTheta2 = cache.cosTheta[lon + 1]
-                    val sinTheta2 = cache.sinTheta[lon + 1]
-
-                    val x1 = xPosition + xScale * sinPhi * cosTheta1
-                    val z1 = zPosition + zScale * sinPhi * sinTheta1
-
-                    val x2 = xPosition + xScale * sinPhi * cosTheta2
-                    val z2 = zPosition + zScale * sinPhi * sinTheta2
-
-                    val vectorCopy = Vector3f(tempNormal.setAndNormalize(x2 - x1, 0f, z2 - z1))
-                    vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x1, y, z1, vectorCopy, lineThickness))
-                    vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x2, y, z2, vectorCopy, lineThickness))
-                }
-            }
-
-            for (lon in 0 until (segments * 2)) {
-                val cosTheta = cache.cosTheta[lon]
-                val sinTheta = cache.sinTheta[lon]
-
-                for (lat in 0 until segments) {
-                    val sinPhi1 = cache.sinPhi[lat]
-                    val cosPhi1 = cache.cosPhi[lat]
-                    val sinPhi2 = cache.sinPhi[lat + 1]
-                    val cosPhi2 = cache.cosPhi[lat + 1]
-
-                    val x1 = xPosition + xScale * sinPhi1 * cosTheta
-                    val y1 = yPosition + yScale * cosPhi1
-                    val z1 = zPosition + zScale * sinPhi1 * sinTheta
-
-                    val x2 = xPosition + xScale * sinPhi2 * cosTheta
-                    val y2 = yPosition + yScale * cosPhi2
-                    val z2 = zPosition + zScale * sinPhi2 * sinTheta
-
-                    val vectorCopy = Vector3f(tempNormal.setAndNormalize(x2 - x1, y2 - y1, z2 - z1))
-
-                    vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x1, y1, z1, vectorCopy, lineThickness))
-                    vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x2, y2, z2, vectorCopy, lineThickness))
-                }
-            }
+            Shape.begin(RenderLayers.lines(disableDepth), color, lineThickness)
+            Shape.setOrigin(xPosition, yPosition, zPosition)
+            Shape.drawSphereWireframe(xScale, yScale, zScale, sinPhi, cosPhi, cosTheta, sinTheta, segments, lonCount)
         } else {
-            for (phi in 0 until segments) {
-                val sinPhi1 = cache.sinPhi[phi]
-                val cosPhi1 = cache.cosPhi[phi]
-                val sinPhi2 = cache.sinPhi[phi + 1]
-                val cosPhi2 = cache.cosPhi[phi + 1]
-
-                for (theta in 0 until (segments * 2)) {
-                    val cosTheta1 = cache.cosTheta[theta]
-                    val sinTheta1 = cache.sinTheta[theta]
-                    val cosTheta2 = cache.cosTheta[theta + 1]
-                    val sinTheta2 = cache.sinTheta[theta + 1]
-
-                    val x1 = xPosition + xScale * sinPhi1 * cosTheta1
-                    val y1 = yPosition + yScale * cosPhi1
-                    val z1 = zPosition + zScale * sinPhi1 * sinTheta1
-
-                    val x2 = xPosition + xScale * sinPhi2 * cosTheta1
-                    val y2 = yPosition + yScale * cosPhi2
-                    val z2 = zPosition + zScale * sinPhi2 * sinTheta1
-
-                    val x3 = xPosition + xScale * sinPhi2 * cosTheta2
-                    val y3 = yPosition + yScale * cosPhi2
-                    val z3 = zPosition + zScale * sinPhi2 * sinTheta2
-
-                    val x4 = xPosition + xScale * sinPhi1 * cosTheta2
-                    val y4 = yPosition + yScale * cosPhi1
-                    val z4 = zPosition + zScale * sinPhi1 * sinTheta2
-
-                    vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x1, y1, z1, null, lineThickness))
-                    vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x2, y2, z2, null, lineThickness))
-                    vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x3, y3, z3, null, lineThickness))
-                    vertexAndNormalList.add(RenderUtils.WorldPositionVertex(x4, y4, z4, null, lineThickness))
-                }
-            }
+            Shape.begin(RenderLayers.quads(disableDepth), color)
+            Shape.setOrigin(xPosition, yPosition, zPosition)
+            Shape.drawSphereSolid(xScale, yScale, zScale, sinPhi, cosPhi, cosTheta, sinTheta, segments, lonCount)
         }
-
-        _drawSphere(vertexAndNormalList, color, disableDepth, wireframe)
+        Shape.end()
     }
-
-    abstract fun _drawSphere(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-        wireframe: Boolean,
-    )
 
     @JvmOverloads
     fun drawSolidConeRGBA(
@@ -951,7 +808,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
+        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -965,7 +822,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
+        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -975,7 +832,7 @@ abstract class BaseWorldRenderer {
         zPosition: Float,
         radius: Float = 1f,
         height: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
@@ -1011,7 +868,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1026,7 +883,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1036,7 +893,7 @@ abstract class BaseWorldRenderer {
         zPosition: Float,
         radius: Float = 1f,
         height: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
@@ -1075,7 +932,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, wireframe, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -1091,7 +948,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, wireframe, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, 0f, radius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -1101,7 +958,7 @@ abstract class BaseWorldRenderer {
         zPosition: Float,
         radius: Float = 1f,
         height: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
         wireframe: Boolean = false,
@@ -1140,7 +997,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
+        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -1154,7 +1011,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
+        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -1164,7 +1021,7 @@ abstract class BaseWorldRenderer {
         zPosition: Float,
         radius: Float = 1f,
         height: Float = 2f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
@@ -1200,7 +1057,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
+        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -1215,7 +1072,7 @@ abstract class BaseWorldRenderer {
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
+        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, false)
     }
 
     @JvmOverloads
@@ -1226,7 +1083,7 @@ abstract class BaseWorldRenderer {
         topRadius: Float = 1f,
         bottomRadius: Float = 1f,
         height: Float = 2f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
     ) {
@@ -1263,7 +1120,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1278,7 +1135,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1288,7 +1145,7 @@ abstract class BaseWorldRenderer {
         zPosition: Float,
         radius: Float = 1f,
         height: Float = 2f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
@@ -1327,7 +1184,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1343,7 +1200,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1354,7 +1211,7 @@ abstract class BaseWorldRenderer {
         topRadius: Float = 1f,
         bottomRadius: Float = 1f,
         height: Float = 2f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
@@ -1394,7 +1251,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, wireframe, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -1410,7 +1267,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, wireframe, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, radius, radius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -1420,7 +1277,7 @@ abstract class BaseWorldRenderer {
         zPosition: Float,
         radius: Float = 1f,
         height: Float = 2f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
         wireframe: Boolean = false,
@@ -1462,7 +1319,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RGBAColor(red, green, blue, alpha).getLong(), segments, disableDepth, wireframe, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RenderColor(red, green, blue, alpha).getLong(), segments, disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -1479,7 +1336,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, wireframe, lineThickness)
+        drawCylinder(xPosition, yPosition, zPosition, topRadius, bottomRadius, height, RenderColor.fromIntArray(colorArray).getLongRGBA(), segments, disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -1490,7 +1347,7 @@ abstract class BaseWorldRenderer {
         topRadius: Float = 1f,
         bottomRadius: Float = 1f,
         height: Float = 2f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         segments: Int = 64,
         disableDepth: Boolean = false,
         wireframe: Boolean = false,
@@ -1513,85 +1370,53 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        val vertexAndNormalList = mutableListOf<RenderUtils.WorldPositionVertex>()
-
-        val bottomX = FloatArray(segments + 1)
-        val bottomY = yPosition
-        val bottomZ = FloatArray(segments + 1)
-        val topX = FloatArray(segments + 1)
-        val topY = bottomY + height
-        val topZ = FloatArray(segments + 1)
+        Shape.ensureCylinderScratch(segments + 1)
+        val bottomX = Shape.bottomX
+        val bottomZ = Shape.bottomZ
+        val topX = Shape.topX
+        val topZ = Shape.topZ
 
         val cache = RenderUtils.getTrigCache(segments)
+        val cosTheta = cache.cosTheta
+        val sinTheta = cache.sinTheta
+        val twoSeg = segments * 2
         for (i in 0..segments) {
-            val thetaIndex = (i * 2) % (segments * 2)
-            val cosA = cache.cosTheta[thetaIndex]
-            val sinA = cache.sinTheta[thetaIndex]
+            val thetaIndex = (i * 2) % twoSeg
+            val cosA = cosTheta[thetaIndex]
+            val sinA = sinTheta[thetaIndex]
 
-            bottomX[i] = xPosition + bottomRadius * cosA
-            bottomZ[i] = zPosition + bottomRadius * sinA
-            topX[i] = xPosition + topRadius * cosA
-            topZ[i] = zPosition + topRadius * sinA
+            bottomX[i] = bottomRadius * cosA
+            bottomZ[i] = bottomRadius * sinA
+            topX[i] = topRadius * cosA
+            topZ[i] = topRadius * sinA
         }
-
 
         if (wireframe) {
+            Shape.begin(RenderLayers.lines(disableDepth), color, lineThickness)
+            Shape.setOrigin(xPosition, yPosition, zPosition)
             for (i in 0 until segments) {
-                val next = (i + 1) % segments
-                var vectorCopy = Vector3f(tempNormal.setAndNormalize(topX[next] - topX[i], 0f, topZ[next] - topZ[i]))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[i], topY, topZ[i], vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[next], topY, topZ[next], vectorCopy, lineThickness))
-
-                vectorCopy = Vector3f(tempNormal.setAndNormalize(bottomX[next] - bottomX[i], 0f, bottomZ[next] - bottomZ[i]))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[i], bottomY, bottomZ[i], vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[next], bottomY, bottomZ[next], vectorCopy, lineThickness))
-
-                vectorCopy = Vector3f(tempNormal.setAndNormalize(topX[i] - bottomX[i], topY - bottomY, topZ[i] - bottomZ[i]))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[i], topY, topZ[i], vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[i], bottomY, bottomZ[i], vectorCopy, lineThickness))
+                Shape.lineLocal(topX[i], height, topZ[i], topX[i + 1], height, topZ[i + 1])
+                Shape.lineLocal(bottomX[i], 0f, bottomZ[i], bottomX[i + 1], 0f, bottomZ[i + 1])
+                Shape.lineLocal(topX[i], height, topZ[i], bottomX[i], 0f, bottomZ[i])
+                if (bottomRadius > 0f) Shape.lineLocal(0f, 0f, 0f, bottomX[i], 0f, bottomZ[i])
+                if (topRadius > 0f) Shape.lineLocal(0f, height, 0f, topX[i], height, topZ[i])
             }
         } else {
+            Shape.begin(RenderLayers.quads(disableDepth), color)
+            Shape.setOrigin(xPosition, yPosition, zPosition)
             for (i in 0 until segments) {
-                val next = (i + 1) % segments
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[i], bottomY, bottomZ[i], null, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[next], bottomY, bottomZ[next], null, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[next], topY, topZ[next], null, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[i], topY, topZ[i], null, lineThickness))
+                Shape.quadLocal(
+                    bottomX[i], 0f, bottomZ[i],
+                    bottomX[i + 1], 0f, bottomZ[i + 1],
+                    topX[i + 1], height, topZ[i + 1],
+                    topX[i], height, topZ[i],
+                )
             }
+            if (bottomRadius > 0f) Shape.discLocal(0f, bottomX, bottomZ, segments)
+            if (topRadius > 0f) Shape.discLocal(height, topX, topZ, segments)
         }
-
-        if (bottomRadius > 0f) {
-            val vectorCopy = Vector3f(0f, -1f, 0f)
-            for (i in 0 until segments) {
-                val next = (i + 1) % segments
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(xPosition, bottomY, zPosition, vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[next], bottomY, bottomZ[next], vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(bottomX[i], bottomY, bottomZ[i], vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(xPosition, bottomY, zPosition, vectorCopy, lineThickness))
-            }
-        }
-
-
-        if (topRadius > 0f) {
-            val vectorCopy = Vector3f(0f, 1f, 0f)
-            for (i in 0 until segments) {
-                val next = (i + 1) % segments
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(xPosition, topY, zPosition, vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[next], topY, topZ[next], vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(topX[i], topY, topZ[i], vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(xPosition, topY, zPosition, vectorCopy, lineThickness))
-            }
-        }
-
-        _drawCylinder(vertexAndNormalList, color, disableDepth, wireframe)
+        Shape.end()
     }
-
-    abstract fun _drawCylinder(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-        wireframe: Boolean,
-    )
 
     @JvmOverloads
     fun drawSimpleSolidPyramidRGBA(
@@ -1605,7 +1430,7 @@ abstract class BaseWorldRenderer {
         alpha: Int = 255,
         disableDepth: Boolean = false,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, size, size, size, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, false)
+        drawPyramid(xPosition, yPosition, zPosition, size, size, size, RenderColor(red, green, blue, alpha).getLong(), disableDepth, false)
     }
 
     @JvmOverloads
@@ -1617,7 +1442,7 @@ abstract class BaseWorldRenderer {
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
         disableDepth: Boolean = false,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, size, size, size, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, false)
+        drawPyramid(xPosition, yPosition, zPosition, size, size, size, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, false)
     }
 
     @JvmOverloads
@@ -1626,7 +1451,7 @@ abstract class BaseWorldRenderer {
         yPosition: Float,
         zPosition: Float,
         size: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
     ) {
         drawPyramid(xPosition, yPosition, zPosition, size, size, size, color.getLongRGBA(), disableDepth, false)
@@ -1658,7 +1483,7 @@ abstract class BaseWorldRenderer {
         alpha: Int = 255,
         disableDepth: Boolean = false,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, false)
+        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor(red, green, blue, alpha).getLong(), disableDepth, false)
     }
 
     @JvmOverloads
@@ -1672,7 +1497,7 @@ abstract class BaseWorldRenderer {
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
         disableDepth: Boolean = false,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, false)
+        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, false)
     }
 
     @JvmOverloads
@@ -1683,7 +1508,7 @@ abstract class BaseWorldRenderer {
         xScale: Float = 1f,
         yScale: Float = 1f,
         zScale: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
     ) {
         drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, color.getLongRGBA(), disableDepth, false)
@@ -1716,7 +1541,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, size, size, size, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, true, lineThickness)
+        drawPyramid(xPosition, yPosition, zPosition, size, size, size, RenderColor(red, green, blue, alpha).getLong(), disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1729,7 +1554,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, size, size, size, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, true, lineThickness)
+        drawPyramid(xPosition, yPosition, zPosition, size, size, size, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1738,7 +1563,7 @@ abstract class BaseWorldRenderer {
         yPosition: Float,
         zPosition: Float,
         size: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
@@ -1773,7 +1598,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, true, lineThickness)
+        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor(red, green, blue, alpha).getLong(), disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1788,7 +1613,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, true, lineThickness)
+        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, true, lineThickness)
     }
 
     @JvmOverloads
@@ -1799,7 +1624,7 @@ abstract class BaseWorldRenderer {
         xScale: Float = 1f,
         yScale: Float = 1f,
         zScale: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
@@ -1837,7 +1662,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, wireframe, lineThickness)
+        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor(red, green, blue, alpha).getLong(), disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -1853,7 +1678,7 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe, lineThickness)
+        drawPyramid(xPosition, yPosition, zPosition, xScale, yScale, zScale, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, wireframe, lineThickness)
     }
 
     @JvmOverloads
@@ -1864,7 +1689,7 @@ abstract class BaseWorldRenderer {
         xScale: Float = 1f,
         yScale: Float = 1f,
         zScale: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
@@ -1885,65 +1710,32 @@ abstract class BaseWorldRenderer {
         wireframe: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        val vertexAndNormalList = mutableListOf<RenderUtils.WorldPositionVertex>()
         val halfX = xScale / 2f
         val halfZ = zScale / 2f
 
-        val x0 = xPosition - halfX
-        val x1 = xPosition + halfX
-        val y0 = yPosition
-        val y1 = yPosition + yScale
-        val z0 = zPosition - halfZ
-        val z1 = zPosition + halfZ
-
-        val apex = Vector3f(xPosition, y1, zPosition)
-        val base00 = Vector3f(x0, y0, z0)
-        val base10 = Vector3f(x1, y0, z0)
-        val base11 = Vector3f(x1, y0, z1)
-        val base01 = Vector3f(x0, y0, z1)
-
-        val vertexes = if (wireframe) {
-            listOf(
-                base00, base10, base11, base01, base00,
-                base00, apex,
-                base10, apex,
-                base11, apex,
-                base01, apex,
-            )
+        if (wireframe) {
+            Shape.begin(RenderLayers.lines(disableDepth), color, lineThickness)
+            Shape.setOrigin(xPosition, yPosition, zPosition)
+            Shape.lineLocal(-halfX, 0f, -halfZ, halfX, 0f, -halfZ)
+            Shape.lineLocal(halfX, 0f, -halfZ, halfX, 0f, halfZ)
+            Shape.lineLocal(halfX, 0f, halfZ, -halfX, 0f, halfZ)
+            Shape.lineLocal(-halfX, 0f, halfZ, -halfX, 0f, -halfZ)
+            Shape.lineLocal(-halfX, 0f, -halfZ, 0f, yScale, 0f)
+            Shape.lineLocal(halfX, 0f, -halfZ, 0f, yScale, 0f)
+            Shape.lineLocal(halfX, 0f, halfZ, 0f, yScale, 0f)
+            Shape.lineLocal(-halfX, 0f, halfZ, 0f, yScale, 0f)
         } else {
-            listOf(
-                base00, base10, base11,
-                base00, base11, base01,
-
-                apex, base00, base10,
-                apex, base10, base11,
-                apex, base11, base01,
-                apex, base01, base00,
-            )
+            Shape.begin(RenderLayers.triangles(disableDepth), color)
+            Shape.setOrigin(xPosition, yPosition, zPosition)
+            Shape.triangleLocal(-halfX, 0f, -halfZ, halfX, 0f, -halfZ, halfX, 0f, halfZ)
+            Shape.triangleLocal(-halfX, 0f, -halfZ, halfX, 0f, halfZ, -halfX, 0f, halfZ)
+            Shape.triangleLocal(0f, yScale, 0f, -halfX, 0f, -halfZ, halfX, 0f, -halfZ)
+            Shape.triangleLocal(0f, yScale, 0f, halfX, 0f, -halfZ, halfX, 0f, halfZ)
+            Shape.triangleLocal(0f, yScale, 0f, halfX, 0f, halfZ, -halfX, 0f, halfZ)
+            Shape.triangleLocal(0f, yScale, 0f, -halfX, 0f, halfZ, -halfX, 0f, -halfZ)
         }
-
-
-        for (i in 0 until vertexes.size - if (wireframe) 1 else 0) {
-            val p1 = vertexes[i]
-            if (wireframe) {
-                val p2 = vertexes[i + 1]
-                val vectorCopy = Vector3f(tempNormal.setAndNormalize(p1, p2))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p1.x, p1.y, p1.z, vectorCopy, lineThickness))
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p2.x, p2.y, p2.z, vectorCopy, lineThickness))
-            } else {
-                vertexAndNormalList.add(RenderUtils.WorldPositionVertex(p1.x, p1.y, p1.z, null, lineThickness))
-            }
-        }
-
-        _drawPyramid(vertexAndNormalList, color, disableDepth, wireframe)
+        Shape.end()
     }
-
-    abstract fun _drawPyramid(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-        wireframe: Boolean,
-    )
 
     @JvmOverloads
     fun drawTracerRGBA(
@@ -1958,7 +1750,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawTracer(partialTicks, xPosition, yPosition, zPosition, RGBAColor(red, green, blue, alpha).getLong(), disableDepth, lineThickness)
+        drawTracer(partialTicks, xPosition, yPosition, zPosition, RenderColor(red, green, blue, alpha).getLong(), disableDepth, lineThickness)
     }
 
     @JvmOverloads
@@ -1971,7 +1763,7 @@ abstract class BaseWorldRenderer {
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
-        drawTracer(partialTicks, xPosition, yPosition, zPosition, RGBAColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, lineThickness)
+        drawTracer(partialTicks, xPosition, yPosition, zPosition, RenderColor.fromIntArray(colorArray).getLongRGBA(), disableDepth, lineThickness)
     }
 
     @JvmOverloads
@@ -1980,7 +1772,7 @@ abstract class BaseWorldRenderer {
         xPosition: Float,
         yPosition: Float,
         zPosition: Float,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         disableDepth: Boolean = false,
         lineThickness: Float = 1f,
     ) {
@@ -1999,25 +1791,255 @@ abstract class BaseWorldRenderer {
     ) {
         val camera = RenderUtils.getCamera()
         val lookVec = camera.forwardVector()
-        val cameraPos = RenderUtils.getCameraPos(camera)
-        val startPos = cameraPos.add(
-            lookVec.x().toDouble(),
-            lookVec.y().toDouble(),
-            lookVec.z().toDouble(),
-        )
-        _drawTracer(partialTicks, startPos.x.toFloat(), startPos.y.toFloat(), startPos.z.toFloat(), xPosition, yPosition, zPosition, color, disableDepth, lineThickness)
+        val startPos = RenderUtils.getCameraPos(camera).add(lookVec.x().toDouble(), lookVec.y().toDouble(), lookVec.z().toDouble())
+        drawLine(startPos.x.toFloat(), startPos.y.toFloat(), startPos.z.toFloat(), xPosition, yPosition, zPosition, color, disableDepth, lineThickness)
     }
 
-    abstract fun _drawTracer(
-        partialTicks: Float,
-        startPosX: Float,
-        startPosY: Float,
-        startPosZ: Float,
-        endPosX: Float,
-        endPosY: Float,
-        endPosZ: Float,
-        color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
-        disableDepth: Boolean = false,
-        lineThickness: Float = 1f,
-    )
+    private object Shape {
+        private lateinit var consumer: VertexConsumer
+        private var m00 = 1f; private var m01 = 0f; private var m02 = 0f
+        private var m10 = 0f; private var m11 = 1f; private var m12 = 0f
+        private var m20 = 0f; private var m21 = 0f; private var m22 = 1f
+        private var m30 = 0f; private var m31 = 0f; private var m32 = 0f
+        private var nm00 = 1f; private var nm01 = 0f; private var nm02 = 0f
+        private var nm10 = 0f; private var nm11 = 1f; private var nm12 = 0f
+        private var nm20 = 0f; private var nm21 = 0f; private var nm22 = 1f
+        private var cameraX = 0.0
+        private var cameraY = 0.0
+        private var cameraZ = 0.0
+        private var originX = 0f
+        private var originY = 0f
+        private var originZ = 0f
+        private var color = 0
+        private var lineWidth = 1f
+
+        var bottomX = FloatArray(65)
+        var bottomZ = FloatArray(65)
+        var topX = FloatArray(65)
+        var topZ = FloatArray(65)
+
+        private var sphereX0 = FloatArray(65)
+        private var sphereY0 = FloatArray(65)
+        private var sphereZ0 = FloatArray(65)
+        private var sphereX1 = FloatArray(65)
+        private var sphereY1 = FloatArray(65)
+        private var sphereZ1 = FloatArray(65)
+
+        fun ensureCylinderScratch(size: Int) {
+            if (bottomX.size < size) {
+                bottomX = FloatArray(size)
+                bottomZ = FloatArray(size)
+                topX = FloatArray(size)
+                topZ = FloatArray(size)
+            }
+        }
+
+        private fun ensureSphereScratch(size: Int) {
+            if (sphereX0.size < size) {
+                sphereX0 = FloatArray(size)
+                sphereY0 = FloatArray(size)
+                sphereZ0 = FloatArray(size)
+                sphereX1 = FloatArray(size)
+                sphereY1 = FloatArray(size)
+                sphereZ1 = FloatArray(size)
+            }
+        }
+
+        private fun fillSphereRing(
+            dstX: FloatArray, dstY: FloatArray, dstZ: FloatArray,
+            xScale: Float, yScale: Float, zScale: Float,
+            sinP: Float, cosP: Float,
+            cosTheta: FloatArray, sinTheta: FloatArray,
+            lonCount: Int,
+        ) {
+            val y = yScale * cosP
+            val bx = m10 * y + originX
+            val by = m11 * y + originY
+            val bz = m12 * y + originZ
+            val xs = xScale * sinP
+            val zs = zScale * sinP
+            val m00x = m00 * xs; val m20z = m20 * zs
+            val m01x = m01 * xs; val m21z = m21 * zs
+            val m02x = m02 * xs; val m22z = m22 * zs
+            for (lon in 0 until lonCount) {
+                val ct = cosTheta[lon]
+                val st = sinTheta[lon]
+                dstX[lon] = m00x * ct + m20z * st + bx
+                dstY[lon] = m01x * ct + m21z * st + by
+                dstZ[lon] = m02x * ct + m22z * st + bz
+            }
+            dstX[lonCount] = dstX[0]
+            dstY[lonCount] = dstY[0]
+            dstZ[lonCount] = dstZ[0]
+        }
+
+        fun drawSphereSolid(
+            xScale: Float, yScale: Float, zScale: Float,
+            sinPhi: FloatArray, cosPhi: FloatArray,
+            cosTheta: FloatArray, sinTheta: FloatArray,
+            segments: Int, lonCount: Int,
+        ) {
+            ensureSphereScratch(lonCount + 1)
+            var prevX = sphereX0; var prevY = sphereY0; var prevZ = sphereZ0
+            var currX = sphereX1; var currY = sphereY1; var currZ = sphereZ1
+            val c = consumer
+            val col = color
+
+            fillSphereRing(prevX, prevY, prevZ, xScale, yScale, zScale, sinPhi[0], cosPhi[0], cosTheta, sinTheta, lonCount)
+            for (phi in 1..segments) {
+                fillSphereRing(currX, currY, currZ, xScale, yScale, zScale, sinPhi[phi], cosPhi[phi], cosTheta, sinTheta, lonCount)
+                for (theta in 0 until lonCount) {
+                    val next = theta + 1
+                    c.addVertex(prevX[theta], prevY[theta], prevZ[theta]).setColor(col)
+                    c.addVertex(currX[theta], currY[theta], currZ[theta]).setColor(col)
+                    c.addVertex(currX[next], currY[next], currZ[next]).setColor(col)
+                    c.addVertex(prevX[next], prevY[next], prevZ[next]).setColor(col)
+                }
+                val tx = prevX; prevX = currX; currX = tx
+                val ty = prevY; prevY = currY; currY = ty
+                val tz = prevZ; prevZ = currZ; currZ = tz
+            }
+        }
+
+        fun drawSphereWireframe(
+            xScale: Float, yScale: Float, zScale: Float,
+            sinPhi: FloatArray, cosPhi: FloatArray,
+            cosTheta: FloatArray, sinTheta: FloatArray,
+            segments: Int, lonCount: Int,
+        ) {
+            ensureSphereScratch(lonCount + 1)
+            var prevX = sphereX0; var prevY = sphereY0; var prevZ = sphereZ0
+            var currX = sphereX1; var currY = sphereY1; var currZ = sphereZ1
+            val c = consumer
+            val col = color
+            val lw = lineWidth
+
+            fillSphereRing(prevX, prevY, prevZ, xScale, yScale, zScale, sinPhi[0], cosPhi[0], cosTheta, sinTheta, lonCount)
+            for (lat in 1..segments) {
+                fillSphereRing(currX, currY, currZ, xScale, yScale, zScale, sinPhi[lat], cosPhi[lat], cosTheta, sinTheta, lonCount)
+
+                for (lon in 0 until lonCount) {
+                    val x1 = prevX[lon]; val y1 = prevY[lon]; val z1 = prevZ[lon]
+                    val x2 = currX[lon]; val y2 = currY[lon]; val z2 = currZ[lon]
+                    val dx = x2 - x1; val dy = y2 - y1; val dz = z2 - z1
+                    val lenSq = dx * dx + dy * dy + dz * dz
+                    val invLen = if (lenSq > 0f) 1f / sqrt(lenSq) else 0f
+                    val nx = dx * invLen; val ny = dy * invLen; val nz = dz * invLen
+                    c.addVertex(x1, y1, z1).setColor(col).setLineWidth(lw).setNormal(nx, ny, nz)
+                    c.addVertex(x2, y2, z2).setColor(col).setLineWidth(lw).setNormal(nx, ny, nz)
+                }
+
+                if (lat < segments) {
+                    for (lon in 0 until lonCount) {
+                        val next = lon + 1
+                        val x1 = currX[lon]; val y1 = currY[lon]; val z1 = currZ[lon]
+                        val x2 = currX[next]; val y2 = currY[next]; val z2 = currZ[next]
+                        val dx = x2 - x1; val dy = y2 - y1; val dz = z2 - z1
+                        val lenSq = dx * dx + dy * dy + dz * dz
+                        val invLen = if (lenSq > 0f) 1f / sqrt(lenSq) else 0f
+                        val nx = dx * invLen; val ny = dy * invLen; val nz = dz * invLen
+                        c.addVertex(x1, y1, z1).setColor(col).setLineWidth(lw).setNormal(nx, ny, nz)
+                        c.addVertex(x2, y2, z2).setColor(col).setLineWidth(lw).setNormal(nx, ny, nz)
+                    }
+                }
+
+                val tx = prevX; prevX = currX; currX = tx
+                val ty = prevY; prevY = currY; currY = ty
+                val tz = prevZ; prevZ = currZ; currZ = tz
+            }
+        }
+
+        fun begin(layer: RenderType, colorRGBA: Long, lineWidth: Float = 1f) {
+            consumer = RenderUtils.vertexConsumer(layer, merge = true)
+            val entry = RenderUtils.matrixStack.peek()
+            val pose = entry.model
+            m00 = pose.m00(); m01 = pose.m01(); m02 = pose.m02()
+            m10 = pose.m10(); m11 = pose.m11(); m12 = pose.m12()
+            m20 = pose.m20(); m21 = pose.m21(); m22 = pose.m22()
+            m30 = pose.m30(); m31 = pose.m31(); m32 = pose.m32()
+            val norm = entry.normal
+            nm00 = norm.m00(); nm01 = norm.m01(); nm02 = norm.m02()
+            nm10 = norm.m10(); nm11 = norm.m11(); nm12 = norm.m12()
+            nm20 = norm.m20(); nm21 = norm.m21(); nm22 = norm.m22()
+            val camera = RenderUtils.getCameraPos()
+            cameraX = camera.x
+            cameraY = camera.y
+            cameraZ = camera.z
+            originX = m30
+            originY = m31
+            originZ = m32
+            color = RenderUtils.rgbaToArgb(colorRGBA)
+            this.lineWidth = lineWidth
+        }
+
+        fun setOrigin(x: Float, y: Float, z: Float) {
+            val rx = (x - cameraX).toFloat()
+            val ry = (y - cameraY).toFloat()
+            val rz = (z - cameraZ).toFloat()
+            originX = m00 * rx + m10 * ry + m20 * rz + m30
+            originY = m01 * rx + m11 * ry + m21 * rz + m31
+            originZ = m02 * rx + m12 * ry + m22 * rz + m32
+        }
+
+        fun end() {
+            RenderUtils.colorized = RenderUtils.WHITE
+            RenderUtils.submit()
+        }
+
+        private fun vertexLocal(x: Float, y: Float, z: Float): VertexConsumer =
+            consumer.addVertex(
+                m00 * x + m10 * y + m20 * z + originX,
+                m01 * x + m11 * y + m21 * z + originY,
+                m02 * x + m12 * y + m22 * z + originZ,
+            ).setColor(color)
+
+        fun line(x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float) {
+            setOrigin(x1, y1, z1)
+            lineLocal(0f, 0f, 0f, x2 - x1, y2 - y1, z2 - z1)
+        }
+
+        fun lineLocal(x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float) {
+            val dx = x2 - x1
+            val dy = y2 - y1
+            val dz = z2 - z1
+            val lenSq = dx * dx + dy * dy + dz * dz
+            val invLen = if (lenSq > 0f) 1f / sqrt(lenSq) else 0f
+            val nx = dx * invLen
+            val ny = dy * invLen
+            val nz = dz * invLen
+            val tnx = nm00 * nx + nm10 * ny + nm20 * nz
+            val tny = nm01 * nx + nm11 * ny + nm21 * nz
+            val tnz = nm02 * nx + nm12 * ny + nm22 * nz
+            vertexLocal(x1, y1, z1).setLineWidth(lineWidth).setNormal(tnx, tny, tnz)
+            vertexLocal(x2, y2, z2).setLineWidth(lineWidth).setNormal(tnx, tny, tnz)
+        }
+
+        fun triangleLocal(x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float, x3: Float, y3: Float, z3: Float) {
+            vertexLocal(x1, y1, z1)
+            vertexLocal(x2, y2, z2)
+            vertexLocal(x3, y3, z3)
+        }
+
+        fun quadLocal(
+            x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float,
+            x3: Float, y3: Float, z3: Float, x4: Float, y4: Float, z4: Float,
+        ) {
+            vertexLocal(x1, y1, z1)
+            vertexLocal(x2, y2, z2)
+            vertexLocal(x3, y3, z3)
+            vertexLocal(x4, y4, z4)
+        }
+
+        fun discLocal(y: Float, edgeX: FloatArray, edgeZ: FloatArray, segments: Int) {
+            var i = 0
+            while (i < segments) {
+                val far = if (i + 1 < segments) i + 2 else i + 1
+                vertexLocal(0f, y, 0f)
+                vertexLocal(edgeX[far], y, edgeZ[far])
+                vertexLocal(edgeX[far - 1], y, edgeZ[far - 1])
+                vertexLocal(edgeX[i], y, edgeZ[i])
+                i += 2
+            }
+        }
+    }
 }

@@ -1,17 +1,19 @@
 package org.zephy.zrenderlib
 
-import org.lwjgl.opengl.GL11
 import java.awt.Color
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.cos
+import kotlin.math.ceil
+import kotlin.math.floor
 import org.zephy.zcore.ZCore
 import org.zephy.zrenderlib.VertexFormat as ZVertexFormat
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.network.chat.Component
 import org.joml.Quaternionf
+import java.util.IdentityHashMap
+import net.minecraft.client.renderer.rendertype.PreparedRenderType
 import org.joml.Vector3f
 import java.util.Optional
 import net.minecraft.network.chat.Style
@@ -24,12 +26,13 @@ import org.joml.Matrix3x2fStack
 import org.joml.Matrix3x2f
 import org.joml.Matrix4f
 import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.texture.AbstractTexture
-import net.minecraft.resources.Identifier
+import net.minecraft.client.renderer.state.gui.BlitRenderState
+import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.renderer.StagedVertexBuffer
 import com.mojang.blaze3d.systems.RenderSystem
+import net.minecraft.resources.Identifier
 
 //#if MC<26.3
 //$$import com.mojang.blaze3d.vertex.VertexFormat
@@ -39,10 +42,18 @@ import com.mojang.blaze3d.systems.RenderSystem
 //$$import com.mojang.blaze3d.platform.CompareOp
 //$$import com.mojang.blaze3d.platform.BlendFactor
 //$$import com.mojang.blaze3d.PrimitiveTopology
+//$$import com.mojang.blaze3d.textures.AddressMode
+//$$import com.mojang.blaze3d.textures.FilterMode
 //#else
+import com.mojang.renderpearl.api.textures.AddressMode
+import com.mojang.renderpearl.api.textures.FilterMode
 import com.mojang.renderpearl.api.vertex.VertexFormat
 import com.mojang.renderpearl.api.pipeline.BlendFunction
 import com.mojang.renderpearl.api.commands.RenderPass
+import com.mojang.blaze3d.systems.ScissorState
+import net.minecraft.client.renderer.DynamicGpuData
+import net.minecraft.client.renderer.rendertype.LayeringTransform
+import org.joml.Vector4f
 import org.joml.Vector4fc
 import java.util.OptionalDouble
 import com.mojang.renderpearl.api.commands.CommandEncoder
@@ -63,8 +74,6 @@ object RenderUtils {
     @JvmStatic
     fun getRenderManager() = ZRenderLib.getMinecraft().levelRenderer
 
-    private val NEWLINE_REGEX = """\n|\r\n?""".toRegex()
-
     @JvmField
     val screen = ScreenWrapper()
 
@@ -74,11 +83,12 @@ object RenderUtils {
     @JvmField
     var colorized: Long? = null
 
-    @JvmField
-    var vertexColor: Color? = null
-
-    private var firstVertex = true
+    private var vertexColor = 0
+    private var hasVertexColor = false
     private var began = false
+    private var cameraX = 0.0
+    private var cameraY = 0.0
+    private var cameraZ = 0.0
 
     lateinit var matrixStack: UMatrixStack
     private val matrixStackStack = ArrayDeque<UMatrixStack>()
@@ -119,71 +129,193 @@ object RenderUtils {
     }
 
     private var renderLayer: RenderType? = null
-    private var vertexFormat: VertexFormat? = null
     private var instance: VertexConsumer? = null
-    private var activeDraw: StagedVertexBuffer.Draw? = null
     //#if MC>=26.3
     var activeRenderPass: RenderPass? = null
         private set
     private var activePassState: ActivePass? = null
     //#endif
-    fun beginRenderLayer(renderLayer: RenderType) = apply {
-        this.renderLayer = renderLayer
-        beginInternal(renderLayer.primitiveTopology(), renderLayer.format())
+
+    private class PendingDraw(val layer: RenderType, val draw: StagedVertexBuffer.Draw)
+    private val pendingDraws = ArrayList<PendingDraw>()
+    private val mergeableDraws = IdentityHashMap<RenderType, StagedVertexBuffer.Draw>()
+    private val preparedLayers = IdentityHashMap<RenderType, PreparedRenderType>()
+    //#if MC>=26.3
+    private val whiteColorModulator = Vector4f(1f, 1f, 1f, 1f)
+    private val zeroModelOffset = Vector3f()
+    private val identityTextureMatrix = Matrix4f()
+    private val seenPendingLayers = IdentityHashMap<RenderType, Boolean>()
+    private val batchLayerings = ArrayList<LayeringTransform>(4)
+    private val batchUntexturedLayers = ArrayList<RenderType>(8)
+    private val batchUntexturedMetas = ArrayList<PipelineBuilder.LayerMeta>(8)
+    private var batchLayeringIndices = IntArray(16)
+    private val batchOtherLayers = ArrayList<RenderType>(4)
+    //#endif
+    private var batchDepth = 0
+
+    private fun stagedVertexBuffer() = ZRenderLib.getMinecraft().gameRenderer.renderBuffers().stagedVertexBuffer()
+
+    internal fun appendDraw(layer: RenderType, merge: Boolean): StagedVertexBuffer.Draw {
+        if (merge) {
+            mergeableDraws[layer]?.let { return it }
+        } else {
+            mergeableDraws.clear()
+        }
+
+        val topology = layer.primitiveTopology()
+        val draw = stagedVertexBuffer().appendDraw(layer.format(), topology)
+        pendingDraws.add(PendingDraw(layer, draw))
+        if (merge && (topology == PrimitiveTopology.LINES || topology == PrimitiveTopology.TRIANGLES || topology == PrimitiveTopology.QUADS)) {
+            mergeableDraws[layer] = draw
+        }
+        return draw
     }
-    private fun beginInternal(mode: PrimitiveTopology, format: VertexFormat) = apply {
-        vertexFormat = format
-        val stagedVertexBuffer = ZRenderLib.getMinecraft().gameRenderer.renderBuffers().stagedVertexBuffer()
-        val draw = stagedVertexBuffer.appendDraw(format, mode)
-        activeDraw = draw
-        instance = stagedVertexBuffer.getVertexBuilder(draw)
+
+    internal fun vertexConsumer(draw: StagedVertexBuffer.Draw): VertexConsumer = stagedVertexBuffer().getVertexBuilder(draw)
+
+    internal fun vertexConsumer(layer: RenderType, merge: Boolean): VertexConsumer = vertexConsumer(appendDraw(layer, merge))
+
+    internal fun submit() {
+        //#if MC<26.3
+        //$$if (batchDepth == 0) flush()
+        //#else
+        if (batchDepth == 0 || activeRenderPass != null) flush()
+        //#endif
     }
-    private fun drawDirect() = apply {
-        val draw = activeDraw ?: return@apply
-        val layer = renderLayer ?: return@apply
-        val stagedVertexBuffer = ZRenderLib.getMinecraft().gameRenderer.renderBuffers().stagedVertexBuffer()
-        stagedVertexBuffer.upload()
-        val executeInfo = stagedVertexBuffer.getExecuteInfo(draw)
-        if (executeInfo != null) {
+
+    @JvmStatic
+    fun flush() {
+        if (pendingDraws.isEmpty()) return
+        instance = null
+        val buffer = stagedVertexBuffer()
+        try {
+            buffer.upload()
             //#if MC<26.3
-            //$$layer.prepare().drawFromBuffer(executeInfo)
+            //$$for (pending in pendingDraws) {
+            //$$    val executeInfo = buffer.getExecuteInfo(pending.draw) ?: continue
+            //$$    prepared(pending.layer).drawFromBuffer(executeInfo)
+            //$$}
             //#else
-            val mainTarget = ZRenderLib.getMinecraft().gameRenderer.mainRenderTarget()
-            val colorTextureView = mainTarget.colorTextureView
-            val depthTextureView = mainTarget.depthTextureView
-            if (colorTextureView != null) {
-                RenderUtils.withRenderPass(
-                    "${ZRenderLib.MOD_ID} immediate draw",
-                    colorTextureView,
-                    depthTextureView,
-                ) { renderPass ->
-                    RenderSystem.bindDefaultUniforms(renderPass)
-                    layer.prepare().drawFromBuffer(executeInfo, renderPass)
+            preparePendingLayers()
+            val pass = activeRenderPass
+            if (pass != null) {
+                drawPending(buffer, pass)
+            } else {
+                val mainTarget = ZRenderLib.getMinecraft().gameRenderer.mainRenderTarget()
+                val colorTextureView = mainTarget.colorTextureView
+                if (colorTextureView != null) {
+                    val encoder = RenderSystem.getDevice().createCommandEncoder()
+                    val newPass = encoder.createRenderPass(
+                        { "${ZRenderLib.MOD_ID} world draws" },
+                        colorTextureView, Optional.empty(), mainTarget.depthTextureView, OptionalDouble.empty(),
+                    )
+                    try {
+                        RenderSystem.bindDefaultUniforms(newPass)
+                        drawPending(buffer, newPass)
+                    } finally {
+                        newPass.close()
+                    }
                 }
             }
             //#endif
+        } finally {
+            buffer.endDraw()
+            pendingDraws.clear()
+            mergeableDraws.clear()
+            preparedLayers.clear()
         }
-        stagedVertexBuffer.endDraw()
-        activeDraw = null
     }
+
+    //#if MC>=26.3
+    private fun preparePendingLayers() {
+        var untexturedCount = 0
+        for (i in 0 until pendingDraws.size) {
+            val layer = pendingDraws[i].layer
+            if (seenPendingLayers.put(layer, true) != null) continue
+            val meta = PipelineBuilder.untexturedMeta(layer)
+            if (meta != null) {
+                var layeringIdx = -1
+                for (j in 0 until batchLayerings.size) {
+                    if (batchLayerings[j] === meta.layering) {
+                        layeringIdx = j
+                        break
+                    }
+                }
+                if (layeringIdx < 0) {
+                    layeringIdx = batchLayerings.size
+                    batchLayerings.add(meta.layering)
+                }
+                if (untexturedCount >= batchLayeringIndices.size) {
+                    batchLayeringIndices = batchLayeringIndices.copyOf(batchLayeringIndices.size * 2)
+                }
+                batchUntexturedLayers.add(layer)
+                batchUntexturedMetas.add(meta)
+                batchLayeringIndices[untexturedCount++] = layeringIdx
+            } else {
+                batchOtherLayers.add(layer)
+            }
+        }
+
+        try {
+            if (untexturedCount > 0) {
+                val scissor = ScissorState(RenderSystem.getScissorStateForRenderTypeDraws())
+                val transforms = Array(batchLayerings.size) { idx ->
+                    val mv = RenderSystem.getModelViewMatrixCopy()
+                    batchLayerings[idx].modifier?.accept(mv)
+                    DynamicGpuData.Transform(mv, whiteColorModulator, zeroModelOffset, identityTextureMatrix)
+                }
+                val slices = RenderSystem.getDynamicUniforms().writeTransforms(*transforms)
+                for (i in 0 until untexturedCount) {
+                    val meta = batchUntexturedMetas[i]
+                    preparedLayers[batchUntexturedLayers[i]] = PreparedRenderType(
+                        meta.name,
+                        meta.pipeline,
+                        null,
+                        slices[batchLayeringIndices[i]],
+                        scissor,
+                        emptyList(),
+                    )
+                }
+            }
+            for (i in 0 until batchOtherLayers.size) {
+                val layer = batchOtherLayers[i]
+                preparedLayers[layer] = layer.prepare()
+            }
+        } finally {
+            seenPendingLayers.clear()
+            batchLayerings.clear()
+            batchUntexturedLayers.clear()
+            batchUntexturedMetas.clear()
+            batchOtherLayers.clear()
+        }
+    }
+
+    private fun drawPending(buffer: StagedVertexBuffer, pass: RenderPass) {
+        for (pending in pendingDraws) {
+            val executeInfo = buffer.getExecuteInfo(pending.draw) ?: continue
+            prepared(pending.layer).drawFromBuffer(executeInfo, pass)
+        }
+    }
+    //#endif
+
+    private fun prepared(layer: RenderType): PreparedRenderType = preparedLayers.getOrPut(layer) { layer.prepare() }
+
+    fun beginRenderLayer(renderLayer: RenderType) = apply {
+        this.renderLayer = renderLayer
+        instance = vertexConsumer(renderLayer, merge = false)
+    }
+    private val positionScratch = Vector3f()
     private fun posInternal(stack: UMatrixStack, x: Float, y: Float, z: Float) = apply {
-        instance?.addVertex(stack.peek().model, x, y, z)
-    }
-    private fun posInternal(stack: UMatrixStack, x: Double, y: Double, z: Double) = apply {
-        posInternal(stack, x.toFloat(), y.toFloat(), z.toFloat())
+        val position = stack.peek().model.transformPosition(x, y, z, positionScratch)
+        instance?.addVertex(position.x, position.y, position.z)
     }
     private fun texInternal(u: Float, v: Float) = apply {
         instance?.setUv(u, v)
     }
-    private fun texInternal(u: Double, v: Double) = apply {
-        texInternal(u.toFloat(), v.toFloat())
-    }
+    private val normalScratch = Vector3f()
     private fun normInternal(stack: UMatrixStack, x: Float, y: Float, z: Float) = apply {
-        val normal = stack.peek().normal.transform(x, y, z, Vector3f())
-        instance?.setNormal(normal.x(), normal.y(), normal.z())
-    }
-    private fun normInternal(stack: UMatrixStack, x: Double, y: Double, z: Double) = apply {
-        normInternal(stack, x.toFloat(), y.toFloat(), z.toFloat())
+        val normal = stack.peek().normal.transform(x, y, z, normalScratch)
+        instance?.setNormal(normal.x, normal.y, normal.z)
     }
     private fun overlayInternal(u: Int, v: Int) = apply {
         instance?.setUv1(u, v)
@@ -194,71 +326,66 @@ object RenderUtils {
     private fun colorInternal(red: Float, green: Float, blue: Float, alpha: Float) = apply {
         instance?.setColor(red, green, blue, alpha)
     }
-    private fun lineWidthInternal(width: Double) = apply {
-        lineWidthInternal(width.toFloat())
-    }
     private fun lineWidthInternal(width: Float) = apply {
         instance?.setLineWidth(width)
     }
 
-    fun drawTexture(context: GuiGraphicsExtractor, texture: TemporaryTextureAllocator.TextureAllocation) {
-        val width = texture.width
-        val height = texture.height
-        val scaleFactor = ZRenderLib.getMinecraft().window.guiScale.toFloat()
-
-        val textureManager = ZRenderLib.getMinecraft().textureManager
-        val identifier = Identifier.fromNamespaceAndPath(ZRenderLib.MOD_ID, "__tmp_texture__")
-        textureManager.register(identifier, object : AbstractTexture() {
-            init { textureView = texture.textureView }
-            override fun close() {}
-        })
-
-        context.pose().pushMatrix()
-        context.pose().scale(1 / scaleFactor, 1 / scaleFactor)
-        context.blit(
-            RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
-            identifier,
-            0, 0,
-            0f, height.toFloat(),
-            width, height,
-            width, -height,
-            width, height,
+    private val textureSampler by lazy(LazyThreadSafetyMode.NONE) {
+        RenderSystem.getSamplerCache().getSampler(
+            AddressMode.CLAMP_TO_EDGE,
+            AddressMode.CLAMP_TO_EDGE,
+            FilterMode.NEAREST,
+            FilterMode.NEAREST,
+            false,
         )
-        context.pose().popMatrix()
-        textureManager.release(identifier)
     }
 
-    @JvmField val BLACK = RGBAColor(0, 0, 0, 255).getLong()
+    fun drawTexture(context: GuiGraphicsExtractor, texture: TemporaryTextureAllocator.TextureAllocation) {
+        val scale = 1f / ZRenderLib.getMinecraft().window.guiScale.toFloat()
+        context.guiRenderState.addGuiElement(
+            BlitRenderState(
+                RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                TextureSetup.singleTexture(texture.textureView, textureSampler),
+                Matrix3x2f(context.pose()).scale(scale, scale),
+                0, 0, texture.width, texture.height,
+                0f, 1f, 1f, 0f,
+                -1,
+                context.scissorStack.peek(),
+            )
+        )
+    }
 
-    @JvmField val DARK_BLUE = RGBAColor(0, 0, 190, 255).getLong()
+    @JvmField val BLACK = RenderColor(0, 0, 0, 255).getLong()
 
-    @JvmField val DARK_GREEN = RGBAColor(0, 190, 0, 255).getLong()
+    @JvmField val DARK_BLUE = RenderColor(0, 0, 190, 255).getLong()
 
-    @JvmField val DARK_AQUA = RGBAColor(0, 190, 190, 255).getLong()
+    @JvmField val DARK_GREEN = RenderColor(0, 190, 0, 255).getLong()
 
-    @JvmField val DARK_RED = RGBAColor(190, 0, 0, 255).getLong()
+    @JvmField val DARK_AQUA = RenderColor(0, 190, 190, 255).getLong()
 
-    @JvmField val DARK_PURPLE = RGBAColor(190, 0, 190, 255).getLong()
+    @JvmField val DARK_RED = RenderColor(190, 0, 0, 255).getLong()
 
-    @JvmField val GOLD = RGBAColor(217, 163, 52, 255).getLong()
+    @JvmField val DARK_PURPLE = RenderColor(190, 0, 190, 255).getLong()
 
-    @JvmField val GRAY = RGBAColor(190, 190, 190, 255).getLong()
+    @JvmField val GOLD = RenderColor(217, 163, 52, 255).getLong()
 
-    @JvmField val DARK_GRAY = RGBAColor(63, 63, 63, 255).getLong()
+    @JvmField val GRAY = RenderColor(190, 190, 190, 255).getLong()
 
-    @JvmField val BLUE = RGBAColor(63, 63, 254, 255).getLong()
+    @JvmField val DARK_GRAY = RenderColor(63, 63, 63, 255).getLong()
 
-    @JvmField val GREEN = RGBAColor(63, 254, 63, 255).getLong()
+    @JvmField val BLUE = RenderColor(63, 63, 254, 255).getLong()
 
-    @JvmField val AQUA = RGBAColor(63, 254, 254, 255).getLong()
+    @JvmField val GREEN = RenderColor(63, 254, 63, 255).getLong()
 
-    @JvmField val RED = RGBAColor(254, 63, 63, 255).getLong()
+    @JvmField val AQUA = RenderColor(63, 254, 254, 255).getLong()
 
-    @JvmField val LIGHT_PURPLE = RGBAColor(254, 63, 254, 255).getLong()
+    @JvmField val RED = RenderColor(254, 63, 63, 255).getLong()
 
-    @JvmField val YELLOW = RGBAColor(254, 254, 63, 255).getLong()
+    @JvmField val LIGHT_PURPLE = RenderColor(254, 63, 254, 255).getLong()
 
-    @JvmField val WHITE = RGBAColor(255, 255, 255, 255).getLong()
+    @JvmField val YELLOW = RenderColor(254, 254, 63, 255).getLong()
+
+    @JvmField val WHITE = RenderColor(255, 255, 255, 255).getLong()
 
     @JvmStatic
     fun color(color: Int): Long = when (color) {
@@ -284,23 +411,56 @@ object RenderUtils {
     fun colorInt(color: Long): Int = color.toInt()
 
     @JvmStatic
+    fun rgbaToArgb(color: Long): Int {
+        val rgba = color.toInt()
+        return (rgba ushr 8) or (rgba shl 24)
+    }
+
+    @JvmStatic
     fun getFormattedTextFromString(text: String): Component = Component.literal(addColor(text))
+
+    private class LruCache<K, V>(private val maxSize: Int) : LinkedHashMap<K, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > maxSize
+    }
+    private data class SplitKey(val text: Component, val maxWidth: Int)
+    private data class StringSplitKey(val text: String, val maxWidth: Int)
+    private val formattedCache = LruCache<String, Component>(512)
+    private val stringWidthCache = LruCache<String, Int>(512)
+    private val widthCache = LruCache<Component, Int>(512)
+    private val splitCache = LruCache<SplitKey, TextLines>(512)
+    private val stringSplitDefaultCache = LruCache<String, TextLines>(512)
+    private val stringSplitCache = LruCache<StringSplitKey, TextLines>(512)
+
+    private inline fun <T> onRenderThread(crossinline block: () -> T): T =
+        if (ZRenderLib.getMinecraft().isSameThread) block() else ZCore.synchronizedTask { block() }
 
     @JvmStatic
     fun getStringWidth(text: Component): Int {
-        return ZCore.synchronizedTask {
-            //#if MC<26.3
-            //$$getTextRenderer().width(text)
-            //#else
-            suspendRenderPass {
-                getTextRenderer().width(text)
+        return onRenderThread {
+            widthCache.getOrPut(text) {
+                //#if MC<26.3
+                //$$getTextRenderer().width(text)
+                //#else
+                suspendRenderPass {
+                    getTextRenderer().width(text)
+                }
+                //#endif
             }
-            //#endif
         }
     }
 
     @JvmStatic
-    fun getStringWidth(text: String): Int = getStringWidth(getFormattedTextFromString(text))
+    fun getStringWidth(text: String): Int {
+        return onRenderThread {
+            stringWidthCache.getOrPut(text) { getStringWidth(cachedFormattedText(text)) }
+        }
+    }
+
+    internal fun cachedFormattedText(text: String): Component {
+        return onRenderThread {
+            formattedCache.getOrPut(text) { getFormattedTextFromString(text) }
+        }
+    }
 
     @JvmStatic
     fun baseStartDraw() = apply {
@@ -310,47 +470,39 @@ object RenderUtils {
             .tryBlendFuncSeparate(
                 770, // SRC_ALPHA
                 771, // ONE_MINUS_SRC_ALPHA
-                1, // ONE
-                0 // ZERO
+                1,   // ONE
+                0,   // ZERO
             )
     }
     @JvmStatic
     fun guiStartDraw() = apply {
         baseStartDraw()
-            .depthMask(false)
-//            .disableDepth()
-            .enableLineSmooth()
-            .disableTexture2D()
     }
 
     @JvmStatic
     fun baseEndDraw() = apply {
-        enableCull()
-            .enableDepth()
-            .disableLineSmooth()
+        resetDrawState()
             .resetLineWidth()
-            .disableBlend()
             .resetColor()
             .popMatrix()
     }
     @JvmStatic
     fun guiEndDraw() = apply {
-        depthMask(true)
-            .enableTexture2D()
-            .baseEndDraw()
+        baseEndDraw()
     }
     @JvmStatic
     fun worldEndDraw() = apply {
-        enableTexture2D()
-            .depthMask(true)
-            .baseEndDraw()
+        baseEndDraw()
     }
 
     private fun _begin() = apply {
         colorized = null
-        vertexColor = null
-        firstVertex = true
+        hasVertexColor = false
         began = true
+        val cameraPos = getCameraPos()
+        cameraX = cameraPos.x
+        cameraY = cameraPos.y
+        cameraZ = cameraPos.z
     }
 
     @JvmStatic
@@ -365,7 +517,12 @@ object RenderUtils {
         vertexFormat: ZVertexFormat = ZVertexFormat.POSITION_COLOR,
         snippet: RenderSnippet = RenderSnippet.POSITION_COLOR_SNIPPET,
     ) = apply {
-        begin(PipelineBuilder.begin(drawMode, vertexFormat, snippet).layer())
+        begin(
+            PipelineBuilder.begin(drawMode, vertexFormat, snippet)
+                .setTexture(shaderTexture)
+                .applyRenderUtilsState()
+                .layer()
+        )
     }
 
     @JvmStatic
@@ -373,18 +530,15 @@ object RenderUtils {
         drawMode: DrawMode = DrawMode.QUADS,
         vertexFormat: ZVertexFormat = ZVertexFormat.POSITION_COLOR,
     ) = apply {
-        RenderLayers.getRenderLayer(drawMode, vertexFormat)?.let { renderLayer ->
-            begin(renderLayer)
-        }
+        begin(RenderLayers.getPipelineBuilder(drawMode, vertexFormat).applyRenderUtilsState().layer())
     }
 
     @JvmStatic
     fun draw(): RenderUtils = apply {
         if (!began) return this
         began = false
-
-        endVertex()
-        drawDirect()
+        instance = null
+        submit()
     }
 
     @JvmStatic
@@ -394,15 +548,8 @@ object RenderUtils {
     @JvmStatic
     fun pos(x: Double, y: Double, z: Double, endVertex: Boolean = true) = apply {
         if (!began) begin()
-        if (!firstVertex && endVertex) endVertex()
-
-        val cameraPos = getCameraPos()
-        posInternal(matrixStack, x - cameraPos.x, y - cameraPos.y, z - cameraPos.z)
-
-        firstVertex = false
-        vertexColor?.let {
-            color(vertexColor!!)
-        }
+        posInternal(matrixStack, (x - cameraX).toFloat(), (y - cameraY).toFloat(), (z - cameraZ).toFloat())
+        if (hasVertexColor) instance?.setColor(vertexColor)
     }
     @JvmStatic
     fun posList(positions: List<Triple<Float, Float, Float>>) = apply {
@@ -425,8 +572,8 @@ object RenderUtils {
     @JvmStatic
     @JvmOverloads
     fun cameraPos(x: Double, y: Double, z: Double = 0.0, endVertex: Boolean = true) = apply {
-        val cameraPos = getCameraPos()
-        pos(x + cameraPos.x, y + cameraPos.y, z + cameraPos.z, endVertex)
+        if (!began) begin()
+        pos(x + cameraX, y + cameraY, z + cameraZ, endVertex)
     }
     @JvmStatic
     fun cameraPosList(positions: List<Triple<Float, Float, Float>>) = apply {
@@ -447,20 +594,20 @@ object RenderUtils {
 
     @JvmStatic
     fun tex(u: Float, v: Float) = apply {
-        tex(u.toDouble(), v.toDouble())
+        texInternal(u, v)
     }
     @JvmStatic
     fun tex(u: Double, v: Double) = apply {
-        texInternal(u, v)
+        texInternal(u.toFloat(), v.toFloat())
     }
 
     @JvmStatic
     fun normal(x: Float, y: Float, z: Float) = apply {
-        normal(x.toDouble(), y.toDouble(), z.toDouble())
+        normInternal(matrixStack, x, y, z)
     }
     @JvmStatic
     fun normal(x: Double, y: Double, z: Double) = apply {
-        normInternal(matrixStack, x, y, z)
+        normInternal(matrixStack, x.toFloat(), y.toFloat(), z.toFloat())
     }
     @JvmStatic
     fun normal(vector: Vector3f?) = apply {
@@ -489,49 +636,61 @@ object RenderUtils {
         lineWidth(1f)
     }
 
+    internal var cullOverride: Boolean? = null
+        private set
+    internal var depthOverride: DepthStencilState? = null
+        private set
+    internal var blendOverride: Optional<BlendFunction>? = null
+        private set
+    private var shaderTexture: Identifier? = null
+
+    internal fun isDepthDisabled() = depthOverride?.depthTest() == CompareOp.ALWAYS_PASS
+
+    internal fun hasStateOverrides() = cullOverride != null || depthOverride != null || blendOverride != null
+
+    @JvmStatic
+    fun resetDrawState() = apply {
+        cullOverride = null
+        depthOverride = null
+        blendOverride = null
+        shaderTexture = null
+    }
+
     @JvmStatic
     fun enableCull() = apply {
-        PipelineBuilder.enableCull()
+        cullOverride = true
     }
 
     @JvmStatic
     fun disableCull() = apply {
-        PipelineBuilder.disableCull()
-    }
-
-    @JvmStatic
-    fun enableLighting() = apply {
-    }
-
-    @JvmStatic
-    fun disableLighting() = apply {
+        cullOverride = false
     }
 
     @JvmStatic
     fun enableDepth() = apply {
-        PipelineBuilder.enableDepth()
+        depthOverride = DepthStencilState.DEFAULT
     }
 
     @JvmStatic
     fun disableDepth() = apply {
-        PipelineBuilder.disableDepth()
+        depthOverride = getDepthTestFunctionFromInt(0x207) // GL_ALWAYS
     }
 
     @JvmStatic
     fun getDepthTestFunctionFromInt(value: Int): DepthStencilState {
         return when (value) {
-            0x201 -> DepthStencilState(CompareOp.LESS_THAN, true) // GL_LESS
-            0x202 -> DepthStencilState(CompareOp.EQUAL, true) // GL_EQUAL
-            0x203 -> DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true) // GL_LEQUAL
-            0x204 -> DepthStencilState(CompareOp.GREATER_THAN, true) // GL_GREATER
-            0x207 -> DepthStencilState(CompareOp.ALWAYS_PASS, false) // GL_ALWAYS
+            0x201 -> DepthStencilState(CompareOp.GREATER_THAN, true)          // GL_LESS
+            0x202 -> DepthStencilState(CompareOp.EQUAL, true)                 // GL_EQUAL
+            0x203 -> DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true) // GL_LEQUAL
+            0x204 -> DepthStencilState(CompareOp.LESS_THAN, true)             // GL_GREATER
+            0x207 -> DepthStencilState(CompareOp.ALWAYS_PASS, false)          // GL_ALWAYS
             else -> throw IllegalArgumentException("Invalid depth test function value: $value")
         }
     }
 
     @JvmStatic
     fun depthFunc(function: DepthStencilState) = apply {
-        PipelineBuilder.setDepthTestFunction(function)
+        depthOverride = function
     }
 
     @JvmStatic
@@ -541,29 +700,17 @@ object RenderUtils {
 
     @JvmStatic
     fun depthMask(mask: Boolean) = apply {
-    }
-
-    @JvmStatic
-    fun enableTexture2D() = apply {
-    }
-    @JvmStatic
-    fun disableTexture2D() = apply {
-    }
-
-    @JvmStatic
-    fun enableLineSmooth() = apply {
-    }
-    @JvmStatic
-    fun disableLineSmooth() = apply {
+        val current = depthOverride ?: DepthStencilState.DEFAULT
+        depthOverride = DepthStencilState(current.depthTest(), mask)
     }
 
     @JvmStatic
     fun enableBlend() = apply {
-        PipelineBuilder.enableBlend()
+        blendOverride = Optional.of(BlendFunction.TRANSLUCENT)
     }
     @JvmStatic
     fun disableBlend() = apply {
-        PipelineBuilder.disableBlend()
+        blendOverride = Optional.empty()
     }
 
     @JvmStatic
@@ -572,16 +719,12 @@ object RenderUtils {
     }
 
     @JvmStatic
-    fun shadeModel(model: Int) = apply {
-    }
-
-    @JvmStatic
     fun blendFunc(function: BlendFunction) = apply {
-        PipelineBuilder.setBlendFunction(function)
+        blendOverride = Optional.of(function)
     }
     @JvmStatic
     fun blendFunc(srcFactor: BlendFactor, dstFactor: BlendFactor) = apply {
-        PipelineBuilder.setBlendFunction(BlendFunction(srcFactor, dstFactor))
+        blendFunc(BlendFunction(srcFactor, dstFactor))
     }
 
     @JvmStatic
@@ -632,21 +775,13 @@ object RenderUtils {
     }
 
     @JvmStatic
-    fun deleteTexture(texture: Image) = apply {
-        GL11.glDeleteTextures(texture.getTexture()?.pixels?.pointer?.toInt() ?: 0)
-    }
-
-    @JvmStatic
-    fun setShaderTexture(texture: GpuTextureView?) = apply {
-        PipelineBuilder.setTexture(texture?.texture())
+    fun setShaderTexture(texture: Identifier?) = apply {
+        shaderTexture = texture
     }
 
     @JvmStatic
     fun setShaderTexture(textureImage: Image) = apply {
-        val gpuTexture = textureImage.getTexture()
-        gpuTexture?.let {
-            PipelineBuilder.setTexture(gpuTexture.textureView.texture())
-        }
+        shaderTexture = textureImage.getIdOrRegister()
     }
 
     @JvmStatic
@@ -660,8 +795,8 @@ object RenderUtils {
     @JvmStatic
     fun popMatrix() = apply {
         matrixPushCounter--
-        matrixStackStack.removeLast()
-        matrixStack.pop()
+        matrixStackStack.removeLast().pop()
+        matrixStackStack.lastOrNull()?.let { matrixStack = it }
     }
 
     @JvmStatic
@@ -707,56 +842,7 @@ object RenderUtils {
         drawContext: GuiGraphicsExtractor,
         scissorX: Double, scissorY: Double, scissorWidth: Double, scissorHeight: Double
     ) = apply {
-        enableScissor(
-            drawContext,
-            scissorX.toInt(), scissorY.toInt(), scissorWidth.toInt(), scissorHeight.toInt()
-        )
-    }
-
-    @JvmStatic
-    fun enableScaledScissor(
-        drawContext: GuiGraphicsExtractor,
-        scissorX: Double, scissorY: Double, scissorWidth: Double, scissorHeight: Double
-    ) = apply {
-        enableScaledScissor(
-            drawContext,
-            scissorX.toInt(), scissorY.toInt(), scissorWidth.toInt(), scissorHeight.toInt()
-        )
-    }
-
-    @JvmStatic
-    fun enableScissor(
-        drawContext: GuiGraphicsExtractor,
-        scissorX: Float, scissorY: Float, scissorWidth: Float, scissorHeight: Float
-    ) = apply {
-        enableScissor(
-            drawContext,
-            scissorX.toInt(), scissorY.toInt(), scissorWidth.toInt(), scissorHeight.toInt()
-        )
-    }
-
-    @JvmStatic
-    fun enableScaledScissor(
-        drawContext: GuiGraphicsExtractor,
-        scissorX: Float, scissorY: Float, scissorWidth: Float, scissorHeight: Float
-    ) = apply {
-        enableScaledScissor(
-            drawContext,
-            scissorX.toInt(), scissorY.toInt(), scissorWidth.toInt(), scissorHeight.toInt()
-        )
-    }
-
-    @JvmStatic
-    fun enableScaledScissor(
-        drawContext: GuiGraphicsExtractor,
-        scissorX: Int, scissorY: Int, scissorWidth: Int, scissorHeight: Int
-    ) = apply {
-        val screenHeight = screen.getHeight()
-        val screenScale = 2
-        enableScissor(
-            drawContext,
-            scissorX * screenScale, (screenHeight - (scissorY + scissorHeight)) * screenScale, scissorWidth * screenScale, scissorHeight * screenScale
-        )
+        enableScissor(drawContext, scissorX.toFloat(), scissorY.toFloat(), scissorWidth.toFloat(), scissorHeight.toFloat())
     }
 
     @JvmStatic
@@ -764,7 +850,20 @@ object RenderUtils {
         drawContext: GuiGraphicsExtractor,
         scissorX: Int, scissorY: Int, scissorWidth: Int, scissorHeight: Int
     ) = apply {
-        drawContext.scissorStack.push(ScreenRectangle(scissorX / 2, scissorY / 2, scissorWidth / 2, scissorHeight / 2))
+        enableScissor(drawContext, scissorX.toFloat(), scissorY.toFloat(), scissorWidth.toFloat(), scissorHeight.toFloat())
+    }
+
+    @JvmStatic
+    fun enableScissor(
+        drawContext: GuiGraphicsExtractor,
+        scissorX: Float, scissorY: Float, scissorWidth: Float, scissorHeight: Float
+    ) = apply {
+        val x1 = floor(scissorX).toInt()
+        val y1 = floor(scissorY).toInt()
+        val x2 = ceil(scissorX + scissorWidth).toInt()
+        val y2 = ceil(scissorY + scissorHeight).toInt()
+        val area = ScreenRectangle(x1, y1, maxOf(x2 - x1, 0), maxOf(y2 - y1, 0))
+        drawContext.scissorStack.push(area.transformAxisAligned(guiMatrix(drawContext)))
     }
 
     @JvmStatic
@@ -776,13 +875,13 @@ object RenderUtils {
 
     @JvmStatic
     fun colorizeRGBA(color: Long) = apply {
-        val (r, g, b, a) = RGBAColor.fromLongRGBA(color)
+        val (r, g, b, a) = RenderColor.fromLongRGBA(color)
         colorize_255(r, g, b, a)
     }
 
     @JvmStatic
     fun colorizeARGB(color: Long) = apply {
-        val (a, r, g, b) = ARGBColor.fromLongARGB(color)
+        val (r, g, b, a) = RenderColor.fromLongARGB(color)
         colorize_255(r, g, b, a)
     }
 
@@ -793,9 +892,9 @@ object RenderUtils {
         val green = (g * 255f).coerceIn(0f, 255f).toInt()
         val blue = (b * 255f).coerceIn(0f, 255f).toInt()
         val alpha = (a * 255f).coerceIn(0f, 255f).toInt()
-        colorized = RGBAColor(red, green, blue, alpha).getLong()
-        vertexColor = Color(red, green, blue, alpha)
-
+        colorized = RenderColor(red, green, blue, alpha).getLong()
+        vertexColor = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+        hasVertexColor = true
     }
 
     @JvmStatic
@@ -827,17 +926,16 @@ object RenderUtils {
 
     @JvmStatic
     fun colorRGBA(color: Long) = apply {
-        val (r, g, b, a) = RGBAColor.fromLongRGBA(color).getIntComponentsRGBA()
+        val (r, g, b, a) = RenderColor.fromLongRGBA(color).getIntComponentsRGBA()
         color_255(r, g, b, a)
     }
 
     @JvmStatic
     fun colorARGB(color: Long) = apply {
-        val (a, r, g, b) = RGBAColor.fromLongRGBA(color).getIntComponentsRGBA()
+        val (r, g, b, a) = RenderColor.fromLongARGB(color)
         color_255(r, g, b, a)
     }
 
-    // Color Compat
     @JvmStatic
     fun resetColor() = apply {
         colorize_01(1f, 1f, 1f, 1f)
@@ -856,7 +954,7 @@ object RenderUtils {
     @JvmOverloads
     fun getRainbow(step: Float, speed: Float = 1f): Long {
         val (r, g, b) = getRainbowColors(step, speed)
-        return RGBAColor(r, g, b).getLong()
+        return RenderColor(r, g, b).getLong()
     }
 
     @JvmStatic
@@ -871,7 +969,7 @@ object RenderUtils {
     @JvmStatic
     @JvmOverloads
     fun getColor(r: Int, g: Int, b: Int, a: Int = 255): Long {
-        return RGBAColor(r, g, b, a).getLong()
+        return RenderColor(r, g, b, a).getLong()
     }
     @JvmStatic
     @JvmOverloads
@@ -882,18 +980,12 @@ object RenderUtils {
     @JvmStatic
     @JvmOverloads
     fun getColor0_1(r: Float, g: Float, b: Float, a: Float = 1f): Long {
-        val ri = (r.coerceIn(0f, 1f) * 255).toInt()
-        val gi = (g.coerceIn(0f, 1f) * 255).toInt()
-        val bi = (b.coerceIn(0f, 1f) * 255).toInt()
-        val ai = (a.coerceIn(0f, 1f) * 255).toInt()
-
-        val colorInt =
-            ((ai and 0xFF) shl 24) or
-            ((ri and 0xFF) shl 16) or
-            ((gi and 0xFF) shl 8) or
-            (bi and 0xFF)
-
-        return colorInt.toLong() and 0xFFFFFFFFL
+        return getColor(
+            (r.coerceIn(0f, 1f) * 255).toInt(),
+            (g.coerceIn(0f, 1f) * 255).toInt(),
+            (b.coerceIn(0f, 1f) * 255).toInt(),
+            (a.coerceIn(0f, 1f) * 255).toInt(),
+        )
     }
 
     @JvmStatic
@@ -914,8 +1006,7 @@ object RenderUtils {
 
     @JvmStatic
     fun getARGBColorFromRGBAColor(color: Long): Long {
-        val (r, g, b, a) = getColorRGBA(color)
-        return getColor0_1(a, r, g, b)
+        return RenderColor.fromLongRGBA(color).getLongARGB()
     }
 
     fun Matrix3x2f.toMatrix4f(): Matrix4f = Matrix4f(
@@ -926,71 +1017,64 @@ object RenderUtils {
     )
 
     @JvmStatic
+    fun guiMatrix(drawContext: GuiGraphicsExtractor): Matrix3x2f =
+        if (::matrixStack.isInitialized) matrixStack.to3x2Joml() else Matrix3x2f(drawContext.pose())
+
+    @JvmStatic
     fun getGUIMatrix(matrix: Matrix3x2f): Matrix4f {
         val newMatrix = matrix.toMatrix4f()
         return newMatrix
     }
 
     @JvmStatic
-    fun calculateCenter(
-        x1: Float,
-        y1: Float,
-        z1: Float,
-        x2: Float,
-        y2: Float,
-        z2: Float,
-    ) : Any {
-        val cx = (x1 + x2) / 2
-        val cy =  if (y1 > y2) y2 else y1
-        val cz = (z1 + z2) / 2
-
-        val wx = abs(x2 - x1)
-        val h = abs(y2 - y1)
-        val wz = abs(z2 - z1)
-
-        return object {
-            val cx = cx
-            val cy = cy
-            val cz = cz
-            val wx = wx
-            val h = h
-            val wz = wz
-        }
-    }
-
-    @JvmStatic
     fun addColor(message: String?): String = org.zephy.zcore.TextUtils.addColor(message)
-
-    data class WorldPositionVertex(
-        val x: Float,
-        val y: Float,
-        val z: Float,
-        val normal: Vector3f?,
-        val lineWidth: Float,
-    )
 
     data class TextLines(
         val lines: List<Component>,
         val width: Float,
         val height: Float
-    )
+    ) {
+        internal var lineWidths: IntArray = IntArray(0)
+    }
 
     @JvmStatic
     fun splitText(text: Component, maxWidth: Int): TextLines {
-        return ZCore.synchronizedTask {
-            computeSplitText(text, maxWidth)
+        return onRenderThread {
+            splitCache.getOrPut(SplitKey(text, maxWidth)) { computeSplitText(text, maxWidth) }
+        }
+    }
+
+    internal fun splitString(text: String, maxWidth: Int): TextLines {
+        return onRenderThread {
+            if (maxWidth == 512) {
+                stringSplitDefaultCache.getOrPut(text) { computeSplitText(cachedFormattedText(text), maxWidth) }
+            } else {
+                stringSplitCache.getOrPut(StringSplitKey(text, maxWidth)) { computeSplitText(cachedFormattedText(text), maxWidth) }
+            }
         }
     }
 
     private fun computeSplitText(text: Component, maxWidth: Int): TextLines {
-        val textRenderer = getTextRenderer()
         //#if MC<26.3
-        //$$ val wrappedLines = getTextRenderer().splitter.splitLines(text, maxWidth, Style.EMPTY)
+        //$$return computeSplitTextUnsuspended(text, maxWidth)
         //#else
-        val wrappedLines = suspendRenderPass {
-            getTextRenderer().splitter.splitLines(text, maxWidth, Style.EMPTY)
-        }
+        return suspendRenderPass { computeSplitTextUnsuspended(text, maxWidth) }
         //#endif
+    }
+
+    private fun containsNewline(text: Component): Boolean =
+        text.visit<Boolean>({ content -> if ('\n' in content) Optional.of(true) else Optional.empty() }).isPresent
+
+    private fun computeSplitTextUnsuspended(text: Component, maxWidth: Int): TextLines {
+        val textRenderer = getTextRenderer()
+        val textWidth = textRenderer.width(text)
+        if (textWidth <= maxWidth && !containsNewline(text)) {
+            return TextLines(listOf(text), textWidth.toFloat(), textRenderer.lineHeight.toFloat()).also {
+                it.lineWidths = intArrayOf(textWidth)
+            }
+        }
+
+        val wrappedLines = textRenderer.splitter.splitLines(text, maxWidth, Style.EMPTY)
 
         val textLines = wrappedLines.map { visitable ->
             val builder = Component.empty()
@@ -1001,21 +1085,29 @@ object RenderUtils {
             builder
         }
 
-        val width = textLines.maxOfOrNull { textRenderer.width(it).toFloat() } ?: 0f
+        val widths = IntArray(textLines.size)
+        var maxLineWidth = 0
+        for (i in textLines.indices) {
+            val w = textRenderer.width(textLines[i])
+            widths[i] = w
+            if (w > maxLineWidth) maxLineWidth = w
+        }
         val height = (textRenderer.lineHeight * textLines.size + (textLines.size - 1)).toFloat()
-        return TextLines(textLines, width, height)
+        return TextLines(textLines, maxLineWidth.toFloat(), height).also {
+            it.lineWidths = widths
+        }
     }
 
-    fun blendColorsRGBA(color1: Long, color2: Long): RGBAColor {
+    fun blendColorsRGBA(color1: Long, color2: Long): RenderColor {
         return blendColorsRGBA(
-            RGBAColor.fromLongRGBA(color1),
-            RGBAColor.fromLongRGBA(color2)
+            RenderColor.fromLongRGBA(color1),
+            RenderColor.fromLongRGBA(color2)
         )
     }
-    fun blendColorsRGBA(color1: RenderColor, color2: RenderColor): RGBAColor {
+    fun blendColorsRGBA(color1: RenderColor, color2: RenderColor): RenderColor {
         val (r1, g1, b1, a1) = color1.getIntComponentsRGBA()
         val (r2, g2, b2, a2) = color2.getIntComponentsRGBA()
-        return RGBAColor(
+        return RenderColor(
             (r1 + r2) / 2,
             (g1 + g2) / 2,
             (b1 + b2) / 2,
@@ -1043,21 +1135,21 @@ object RenderUtils {
         return result.type == HitResult.Type.MISS
     }
 
-    val defaultARGBColor = ARGBColor(255, 255, 255, 255)
-    val defaultRGBAColor = RGBAColor(255, 255, 255, 255)
-    abstract class RenderColor {
-        abstract val r: Int
-        abstract val g: Int
-        abstract val b: Int
-        abstract val a: Int
+    val defaultRenderColor = RenderColor(255, 255, 255, 255)
 
+    class RenderColor @JvmOverloads constructor(
+        val r: Int,
+        val g: Int,
+        val b: Int,
+        val a: Int = 255,
+    ) {
         operator fun component1() = r
         operator fun component2() = g
         operator fun component3() = b
         operator fun component4() = a
 
-        abstract fun getLong(): Long
-        fun Long.toColorInt(): Int = (this and 0xFFFFFFFFL).toInt()
+        fun getLong(): Long = getLongRGBA()
+        private fun Long.toColorInt(): Int = (this and 0xFFFFFFFFL).toInt()
 
         fun getIntRGBA(): Int = getLongRGBA().toColorInt()
         fun getIntComponentsRGBA(): IntArray = intArrayOf(r, g, b, a)
@@ -1104,105 +1196,50 @@ object RenderUtils {
         override fun toString(): String = "Color(r=$r, g=$g, b=$b, a=$a)"
 
         companion object {
-            internal fun parseHex(hex: String): IntArray {
+            @JvmStatic
+            fun fromHex(hex: String): RenderColor {
                 val clean = hex.removePrefix("#")
                 val len = if (clean.length == 8) 8 else 6
                 val padded = clean.padStart(len, '0')
-                val r = Integer.parseInt(padded.substring(0, 2), 16)
-                val g = Integer.parseInt(padded.substring(2, 4), 16)
-                val b = Integer.parseInt(padded.substring(4, 6), 16)
-                val a = if (len == 8) Integer.parseInt(padded.substring(6, 8), 16) else 255
-                return intArrayOf(r, g, b, a)
+                return RenderColor(
+                    Integer.parseInt(padded.substring(0, 2), 16),
+                    Integer.parseInt(padded.substring(2, 4), 16),
+                    Integer.parseInt(padded.substring(4, 6), 16),
+                    if (len == 8) Integer.parseInt(padded.substring(6, 8), 16) else 255,
+                )
             }
 
-            internal fun parseLongRGBA(color: Long): IntArray {
-                val intColor = color.toInt()
-                val r = (intColor shr 24) and 0xFF
-                val g = (intColor shr 16) and 0xFF
-                val b = (intColor shr 8) and 0xFF
-                val a = intColor and 0xFF
-                return intArrayOf(r, g, b, a)
+            @JvmStatic
+            fun fromLongRGBA(color: Long): RenderColor {
+                val c = color.toInt()
+                return RenderColor((c ushr 24) and 0xFF, (c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF)
             }
-            internal fun parseLongARGB(color: Long): IntArray {
-                val (r, g, b, a) = parseLongRGBA(color)
-                return intArrayOf(a, r, g, b)
+
+            @JvmStatic
+            fun fromLongARGB(color: Long): RenderColor {
+                val c = color.toInt()
+                return RenderColor((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF, (c ushr 24) and 0xFF)
             }
+
+            @JvmStatic
+            fun fromIntArray(arr: IntArray): RenderColor = RenderColor(
+                arr.getOrElse(0) { 255 },
+                arr.getOrElse(1) { 255 },
+                arr.getOrElse(2) { 255 },
+                arr.getOrElse(3) { 255 },
+            )
+
+            @JvmStatic
+            fun fromIntArrayARGB(arr: IntArray): RenderColor = RenderColor(
+                arr.getOrElse(1) { 255 },
+                arr.getOrElse(2) { 255 },
+                arr.getOrElse(3) { 255 },
+                arr.getOrElse(0) { 255 },
+            )
         }
     }
-    fun Long.toIntRGBA(): Int = RGBAColor.fromLongRGBA(this).getIntRGBA()
-    fun Long.toIntARGB(): Int = RGBAColor.fromLongRGBA(this).getIntARGB()
-
-    class ARGBColor(
-        override val r: Int,
-        override val g: Int,
-        override val b: Int,
-        override val a: Int = 255
-    ) : RenderColor() {
-        override fun getLong(): Long = getLongARGB()
-
-        companion object {
-            @JvmStatic
-            fun fromHex(hex: String): ARGBColor {
-                val (r, g, b, a) = parseHex(hex)
-                return ARGBColor(r, g, b, a)
-            }
-
-            @JvmStatic
-            fun fromLongRGBA(color: Long): ARGBColor {
-                val (r, g, b, a) = parseLongRGBA(color)
-                return ARGBColor(r, g, b, a)
-            }
-            @JvmStatic
-            fun fromLongARGB(color: Long): ARGBColor {
-                val (r, g, b, a) = parseLongARGB(color)
-                return ARGBColor(r, g, b, a)
-            }
-            @JvmStatic
-            fun fromIntArray(arr: IntArray): ARGBColor {
-                val a = if (arr.size >= 1) arr[0] else 255
-                val r = if (arr.size >= 2) arr[1] else 255
-                val g = if (arr.size >= 3) arr[2] else 255
-                val b = if (arr.size >= 4) arr[3] else 255
-                return ARGBColor(a, r, g, b)
-            }
-        }
-    }
-
-    class RGBAColor(
-        override val r: Int,
-        override val g: Int,
-        override val b: Int,
-        override val a: Int = 255
-    ) : RenderColor() {
-        override fun getLong(): Long = getLongRGBA()
-
-        companion object {
-            @JvmStatic
-            fun fromHex(hex: String): RGBAColor {
-                val (r, g, b, a) = parseHex(hex)
-                return RGBAColor(r, g, b, a)
-            }
-
-            @JvmStatic
-            fun fromLongRGBA(color: Long): RGBAColor {
-                val (r, g, b, a) = parseLongRGBA(color)
-                return RGBAColor(r, g, b, a)
-            }
-            @JvmStatic
-            fun fromLongARGB(color: Long): RGBAColor {
-                val (r, g, b, a) = parseLongARGB(color)
-                return RGBAColor(r, g, b, a)
-            }
-            @JvmStatic
-            fun fromIntArray(arr: IntArray): RGBAColor {
-                val r = if (arr.size >= 1) arr[0] else 255
-                val g = if (arr.size >= 2) arr[1] else 255
-                val b = if (arr.size >= 3) arr[2] else 255
-                val a = if (arr.size >= 4) arr[3] else 255
-                return RGBAColor(r, g, b, a)
-            }
-        }
-    }
+    fun Long.toIntRGBA(): Int = RenderColor.fromLongRGBA(this).getIntRGBA()
+    fun Long.toIntARGB(): Int = RenderColor.fromLongRGBA(this).getIntARGB()
 
     class TrigCache(segments: Int) {
         val cosTheta = FloatArray(segments * 2 + 1)
@@ -1232,50 +1269,20 @@ object RenderUtils {
         return trigCaches.getOrPut(segments) { TrigCache(segments) }
     }
 
-    val tempNormal = Vector3f()
-    fun Vector3f.setAndNormalize(x: Float, y: Float, z: Float): Vector3f {
-        return this.set(x, y, z).normalize()
-    }
-    fun Vector3f.setAndNormalize(vec: Vector3f): Vector3f {
-        return this.set(vec).normalize()
-    }
-    fun Vector3f.setAndNormalize(from: Vector3f, to: Vector3f): Vector3f {
-        return this.set(to).sub(from).normalize()
-    }
-
-    enum class FlattenRoundedRectCorner {
-        TOP_LEFT,
-        TOP_RIGHT,
-        BOTTOM_LEFT,
-        BOTTOM_RIGHT,
-        ;
-    }
-    val TOP_FLAT_CORNERS = mutableListOf(
-        FlattenRoundedRectCorner.TOP_LEFT,
-        FlattenRoundedRectCorner.TOP_RIGHT,
-    )
-    val BOTTOM_FLAT_CORNERS = mutableListOf(
-        FlattenRoundedRectCorner.BOTTOM_LEFT,
-        FlattenRoundedRectCorner.BOTTOM_RIGHT,
-    )
-    val LEFT_FLAT_CORNERS = mutableListOf(
-        FlattenRoundedRectCorner.TOP_LEFT,
-        FlattenRoundedRectCorner.BOTTOM_LEFT,
-    )
-    val RIGHT_FLAT_CORNERS = mutableListOf(
-        FlattenRoundedRectCorner.TOP_RIGHT,
-        FlattenRoundedRectCorner.BOTTOM_RIGHT,
-    )
-    val ALL_FLAT_CORNERS = mutableListOf(
-        FlattenRoundedRectCorner.TOP_LEFT,
-        FlattenRoundedRectCorner.TOP_RIGHT,
-        FlattenRoundedRectCorner.BOTTOM_LEFT,
-        FlattenRoundedRectCorner.BOTTOM_RIGHT,
-    )
+    const val FLAT_NONE = 0
+    const val FLAT_TOP_LEFT = 1
+    const val FLAT_TOP_RIGHT = 2
+    const val FLAT_BOTTOM_LEFT = 4
+    const val FLAT_BOTTOM_RIGHT = 8
+    const val TOP_FLAT_CORNERS = FLAT_TOP_LEFT or FLAT_TOP_RIGHT
+    const val BOTTOM_FLAT_CORNERS = FLAT_BOTTOM_LEFT or FLAT_BOTTOM_RIGHT
+    const val LEFT_FLAT_CORNERS = FLAT_TOP_LEFT or FLAT_BOTTOM_LEFT
+    const val RIGHT_FLAT_CORNERS = FLAT_TOP_RIGHT or FLAT_BOTTOM_RIGHT
+    const val ALL_FLAT_CORNERS = TOP_FLAT_CORNERS or BOTTOM_FLAT_CORNERS
 
     fun getGradientColors(gradientDirection: GradientDirection, startColor: Long, endColor: Long): GradientColors {
-        val startRGBA = RGBAColor.fromLongRGBA(startColor).getLong()
-        val endRGBA = RGBAColor.fromLongRGBA(endColor).getLong()
+        val startRGBA = RenderColor.fromLongRGBA(startColor).getLong()
+        val endRGBA = RenderColor.fromLongRGBA(endColor).getLong()
         val blendedRGBA = blendColorsRGBA(startRGBA, endRGBA).getLong()
         return when (gradientDirection) {
             GradientDirection.TOP_TO_BOTTOM -> GradientColors(startRGBA, startRGBA, endRGBA, endRGBA)
@@ -1338,11 +1345,13 @@ object RenderUtils {
         partialTicks = _partialTicks
         matrixPushCounter = 0
 
+        batchDepth++
         try {
             if (stack != null) pushMatrix(UMatrixStack(stack))
             block()
         } finally {
             if (stack != null) popMatrix()
+            if (--batchDepth == 0) flush()
         }
 
         if (matrixPushCounter > 0) {
@@ -1373,6 +1382,7 @@ object RenderUtils {
             block(it)
             return
         }
+        flush()
 
         val encoder = RenderSystem.getDevice().createCommandEncoder()
         val pass = encoder.createRenderPass({ label }, colorTextureView, clearColor, depthTextureView, clearDepth)
@@ -1383,7 +1393,6 @@ object RenderUtils {
         } finally {
             activePassState?.let { current ->
                 current.pass.close()
-                current.encoder.submit()
             }
             activeRenderPass = null
             activePassState = null
@@ -1394,7 +1403,6 @@ object RenderUtils {
         val state = activePassState ?: return block()
 
         state.pass.close()
-        state.encoder.submit()
         activeRenderPass = null
         activePassState = null
 

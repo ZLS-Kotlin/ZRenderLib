@@ -3,11 +3,13 @@
     "id": "zrenderlib",
     "version": "${version}",
     "name": "ZRenderLib",
-    "description": "A keyboard & mouse library.",
+    "description": "A rendering library.",
     "authors": [
         "Zephy"
     ],
     "contact": {
+        "sources": "https://github.com/ZLS-Kotlin/ZRenderLib",
+        "issues": "https://github.com/ZLS-Kotlin/ZRenderLib/issues"
     },
     "license": "LGPL-3.0",
     "environment": "client",
@@ -16,8 +18,8 @@
         "zrenderlib.mixins.json"
     ],
     "depends": {
-        "fabricloader": ">=0.17.0",
-        "fabric-language-kotlin": "*",
-        "zcore": "*"
+        "fabricloader": "*",
+        "fabric-api": "*",
+        "fabric-language-kotlin": "*"
     }
 }

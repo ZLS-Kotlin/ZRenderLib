@@ -4,13 +4,11 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 
-import java.nio.ByteBuffer
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.renderer.texture.DynamicTexture
 import com.mojang.blaze3d.platform.NativeImage
 import net.minecraft.resources.Identifier
 import org.lwjgl.system.MemoryUtil
-import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 class Image(var image: BufferedImage?) {
@@ -20,10 +18,12 @@ class Image(var image: BufferedImage?) {
     init {
         ZRenderLib.images.add(this)
 
-        ZRenderLib.scheduleTask {
-            val source = image
-            if (texture == null && source != null) setTexture(bufferedImageToNativeTexture(source))
-        }
+        if (ZRenderLib.getMinecraft().isSameThread) upload() else ZRenderLib.scheduleTask(callback = ::upload)
+    }
+
+    private fun upload() {
+        val source = image
+        if (texture == null && source != null) setTexture(bufferedImageToNativeTexture(source))
     }
 
     fun getIdentifier(): Identifier? = identifier
@@ -57,7 +57,6 @@ class Image(var image: BufferedImage?) {
             ZRenderLib.getMinecraft().textureManager.release(identifier!!)
         }
         texture?.texture?.close()
-        texture?.buffer?.let(MemoryUtil::memFree)
         identifier = null
         texture = null
     }
@@ -95,11 +94,10 @@ class Image(var image: BufferedImage?) {
         green: Int = 255,
         blue: Int = 255,
         alpha: Int = 255,
-        zOffset: Float = 0f,
     ) = apply {
         draw(
             drawContext,
-            xPosition, yPosition, width, height, RenderUtils.RGBAColor(red, green, blue, alpha).getLong(), zOffset
+            xPosition, yPosition, width, height, RenderUtils.RenderColor(red, green, blue, alpha).getLong()
         )
     }
 
@@ -111,17 +109,16 @@ class Image(var image: BufferedImage?) {
         width: Float? = null,
         height: Float? = null,
         color: Long = RenderUtils.WHITE,
-        zOffset: Float = 0f,
     ) = apply {
         val (drawWidth, drawHeight) = getImageSize(width, height)
         if (texture == null) return@apply
         GUIRenderer.drawImage(
             drawContext,
-            this, xPosition, yPosition, drawWidth, drawHeight, color, zOffset
+            this, xPosition, yPosition, drawWidth, drawHeight, color
         )
     }
 
-    data class Texture(val texture: DynamicTexture, val buffer: ByteBuffer, val uniqueName: String)
+    data class Texture(val texture: DynamicTexture, val uniqueName: String)
 
     companion object {
         private var nextIdentifierIndex = 0
@@ -137,19 +134,18 @@ class Image(var image: BufferedImage?) {
 
         @JvmStatic
         fun bufferedImageToNativeTexture(image: BufferedImage): Texture {
-            return ByteArrayOutputStream().use {
-                ImageIO.write(image, "png", it)
-                val buffer = MemoryUtil.memAlloc(it.size())
-                buffer.put(it.toByteArray())
-                buffer.rewind()
-
-                val uniqueName = "image-${UUID.randomUUID()}"
-                Texture(
-                    DynamicTexture({ "${ZRenderLib.MOD_ID}:$uniqueName" }, NativeImage.read(buffer)),
-                    buffer,
-                    uniqueName,
-                )
+            val width = image.width
+            val height = image.height
+            val argb = image.getRGB(0, 0, width, height, null, 0, width)
+            val nativeImage = NativeImage(width, height, false)
+            val pixels = MemoryUtil.memIntBuffer(nativeImage.pointer, width * height)
+            for (i in argb.indices) {
+                val c = argb[i]
+                pixels.put(i, (c and 0xFF00FF00.toInt()) or ((c shr 16) and 0xFF) or ((c and 0xFF) shl 16))
             }
+
+            val uniqueName = "image-${UUID.randomUUID()}"
+            return Texture(DynamicTexture({ "${ZRenderLib.MOD_ID}:$uniqueName" }, nativeImage), uniqueName)
         }
     }
 }

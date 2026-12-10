@@ -2,28 +2,14 @@ package org.zephy.zrenderlib
 
 import org.zephy.zcore.LRUCacheMap
 import net.minecraft.network.chat.Component
-import net.minecraft.client.renderer.texture.DynamicTexture
-import org.zephy.zrenderlib.renderstates.GUIRenderState
-import org.zephy.zrenderlib.renderstates.GradientGUIRenderState
-import org.zephy.zrenderlib.renderstates.TexturedGUIRenderState
-import net.minecraft.client.gui.render.TextureSetup
-import org.joml.Matrix3x2f
 import net.minecraft.client.renderer.state.gui.GuiTextRenderState
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import com.mojang.blaze3d.systems.RenderSystem
-
-//#if MC<26.3
-//$$import com.mojang.blaze3d.textures.AddressMode
-//$$import com.mojang.blaze3d.textures.FilterMode
-//#else
-import com.mojang.renderpearl.api.textures.AddressMode
-import com.mojang.renderpearl.api.textures.FilterMode
-//#endif
 
 import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.state.EntityRenderState
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 import net.minecraft.world.entity.Entity
+import org.joml.Matrix3x2f
 import org.joml.Quaternionf
 import org.joml.Vector2f
 import org.joml.Vector3f
@@ -39,41 +25,40 @@ object GUIRenderer : BaseGUIRenderer() {
         renderBackground: Boolean,
         textShadow: Boolean,
         maxWidth: Int,
-        zOffset: Float
     ) {
-        drawText(drawContext, Component.literal(text), xPosition, yPosition, color, textScale, renderBackground, textShadow, maxWidth, zOffset)
+        drawTextLines(drawContext, RenderUtils.splitString(text, maxWidth), xPosition, yPosition, color, textScale, renderBackground, textShadow)
     }
 
     @JvmStatic
     @JvmOverloads
     fun drawTextWithShadowRGBA(
         drawContext: GuiGraphicsExtractor,
-        text: Component, xPosition: Float, yPosition: Float, red: Int = 255, green: Int = 255, blue: Int = 255, alpha: Int = 255, textScale: Float = 1f, renderBackground: Boolean = false, maxWidth: Int = 512, zOffset: Float = 0f) {
-        drawText(drawContext, text, xPosition, yPosition, RenderUtils.RGBAColor(red, green, blue, alpha).getLong(), textScale, renderBackground, true, maxWidth, zOffset)
+        text: Component, xPosition: Float, yPosition: Float, red: Int = 255, green: Int = 255, blue: Int = 255, alpha: Int = 255, textScale: Float = 1f, renderBackground: Boolean = false, maxWidth: Int = 512) {
+        drawText(drawContext, text, xPosition, yPosition, RenderUtils.RenderColor(red, green, blue, alpha).getLong(), textScale, renderBackground, true, maxWidth)
     }
 
     @JvmStatic
     @JvmOverloads
     fun drawTextWithShadow(
         drawContext: GuiGraphicsExtractor,
-        text: Component, xPosition: Float, yPosition: Float, color: Long = RenderUtils.colorized ?: RenderUtils.WHITE, textScale: Float = 1f, renderBackground: Boolean = false, maxWidth: Int = 512, zOffset: Float = 0f) {
-        drawText(drawContext, text, xPosition, yPosition, color, textScale, renderBackground, true, maxWidth, zOffset)
+        text: Component, xPosition: Float, yPosition: Float, color: Long = RenderUtils.colorized ?: RenderUtils.WHITE, textScale: Float = 1f, renderBackground: Boolean = false, maxWidth: Int = 512) {
+        drawText(drawContext, text, xPosition, yPosition, color, textScale, renderBackground, true, maxWidth)
     }
 
     @JvmStatic
     @JvmOverloads
     fun drawTextRGBA(
         drawContext: GuiGraphicsExtractor,
-        text: Component, xPosition: Float, yPosition: Float, red: Int = 255, green: Int = 255, blue: Int = 255, alpha: Int = 255, textScale: Float = 1f, renderBackground: Boolean = false, textShadow: Boolean = false, maxWidth: Int = 512, zOffset: Float = 0f) {
-        drawText(drawContext, text, xPosition, yPosition, RenderUtils.RGBAColor(red, green, blue, alpha).getLong(), textScale, renderBackground, textShadow, maxWidth, zOffset)
+        text: Component, xPosition: Float, yPosition: Float, red: Int = 255, green: Int = 255, blue: Int = 255, alpha: Int = 255, textScale: Float = 1f, renderBackground: Boolean = false, textShadow: Boolean = false, maxWidth: Int = 512) {
+        drawText(drawContext, text, xPosition, yPosition, RenderUtils.RenderColor(red, green, blue, alpha).getLong(), textScale, renderBackground, textShadow, maxWidth)
     }
 
     @JvmStatic
     @JvmOverloads
     fun drawTextRGBAArray(
         drawContext: GuiGraphicsExtractor,
-        text: Component, xPosition: Float, yPosition: Float, colorArray: IntArray = intArrayOf(255, 255, 255, 255), textScale: Float = 1f, renderBackground: Boolean = false, textShadow: Boolean = false, maxWidth: Int = 512, zOffset: Float = 0f) {
-        drawText(drawContext, text, xPosition, yPosition, RenderUtils.RGBAColor.fromIntArray(colorArray).getLongRGBA(), textScale, renderBackground, textShadow, maxWidth, zOffset)
+        text: Component, xPosition: Float, yPosition: Float, colorArray: IntArray = intArrayOf(255, 255, 255, 255), textScale: Float = 1f, renderBackground: Boolean = false, textShadow: Boolean = false, maxWidth: Int = 512) {
+        drawText(drawContext, text, xPosition, yPosition, RenderUtils.RenderColor.fromIntArray(colorArray).getLongRGBA(), textScale, renderBackground, textShadow, maxWidth)
     }
 
     @JvmStatic
@@ -88,213 +73,90 @@ object GUIRenderer : BaseGUIRenderer() {
         renderBackground: Boolean = false,
         textShadow: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f, // Useless in 1.21.6+, text is drawn on top of all elements
     ) {
-        val (a, r, g, b) = RenderUtils.RGBAColor.fromLongRGBA(color).getIntComponentsARGB()
-        if (a == 0) return
-        val safeAlpha = if (a in 1..3) 4 else a
-        val safeColorIntARGB = RenderUtils.ARGBColor(r, g, b, safeAlpha).getIntARGB()
-        val backgroundColor = if (renderBackground) {
-            RenderUtils.ARGBColor(0, 0, 0, 150)
-        } else {
-            RenderUtils.ARGBColor(0, 0, 0, 0)
-        }
-        val backgroundColorInt = backgroundColor.getIntARGB()
+        drawTextLines(drawContext, RenderUtils.splitText(text, maxWidth), xPosition, yPosition, color, textScale, renderBackground, textShadow)
+    }
+
+    private fun drawTextLines(
+        drawContext: GuiGraphicsExtractor,
+        textLines: RenderUtils.TextLines,
+        xPosition: Float,
+        yPosition: Float,
+        color: Long,
+        textScale: Float,
+        renderBackground: Boolean,
+        textShadow: Boolean,
+    ) {
+        val alpha = (color and 0xFF).toInt()
+        if (alpha == 0) return
+        val lines = textLines.lines
+        if (lines.isEmpty()) return
 
         val textRenderer = RenderUtils.getTextRenderer()
-        var currentY = 0f
-        val lines = RenderUtils.splitText(text, maxWidth).lines
+        val lineHeight = textRenderer.lineHeight
+        val lineStep = lineHeight * textScale
+        val scissor = drawContext.scissorStack.peek()
+        val baseMatrix = RenderUtils.guiMatrix(drawContext)
+        val pad = if (renderBackground) textScale else 0f
+        val extraPad = (if (textShadow || renderBackground) textScale else 0f) + textScale
+        if (scissor != null && isClippedByScissor(
+                baseMatrix,
+                scissor,
+                xPosition - pad,
+                yPosition - pad,
+                xPosition + textLines.width * textScale + extraPad,
+                yPosition + lines.size * lineStep + extraPad,
+            )
+        ) return
 
-        val backgroundColorLong = backgroundColor.getLongRGBA()
-        lines.forEach { line ->
-            val matrix = Matrix3x2f(drawContext.pose())
+        val colorARGB = RenderUtils.rgbaToArgb(if (alpha < 4) (color and 0xFFFFFF00L) or 4L else color)
+        val lineWidths = textLines.lineWidths
+        var currentY = 0f
+        for (i in lines.indices) {
+            val line = lines[i]
+            val lineWidth = if (i < lineWidths.size) lineWidths[i] else RenderUtils.getStringWidth(line)
+            if (scissor != null && isClippedByScissor(
+                    baseMatrix,
+                    scissor,
+                    xPosition - pad,
+                    yPosition + currentY - pad,
+                    xPosition + lineWidth * textScale + extraPad,
+                    yPosition + currentY + lineStep + extraPad,
+                )
+            ) {
+                currentY += lineStep
+                continue
+            }
+            if (renderBackground) {
+                drawRect(
+                    drawContext,
+                    xPosition - textScale,
+                    yPosition + currentY - textScale,
+                    (lineWidth + 1f) * textScale,
+                    (lineHeight + 1f) * textScale,
+                    0x00000096L,
+                )
+            }
+            val matrix = Matrix3x2f(baseMatrix)
             matrix.translate(xPosition, yPosition + currentY)
             matrix.scale(textScale, textScale)
 
-            if (renderBackground) {
-                val textWidth = textRenderer.width(line)
-                drawRect(
-                    drawContext,
-                    xPosition - (1f * textScale),
-                    yPosition + currentY - (1f * textScale),
-                    (textWidth + 1f) * textScale,
-                    (textRenderer.lineHeight + 1f) * textScale,
-                    backgroundColorLong,
-                    0f,
+            drawContext.guiRenderState.addText(
+                GuiTextRenderState(
+                    textRenderer,
+                    line.visualOrderText,
+                    matrix,
+                    0,
+                    0,
+                    colorARGB,
+                    0,
+                    textShadow,
+                    true,
+                    scissor,
                 )
-            }
-
-            val textState = GuiTextRenderState(
-                textRenderer,
-                line.visualOrderText,
-                matrix,
-                0,
-                0,
-                safeColorIntARGB,
-                backgroundColorInt,
-                textShadow,
-                true,
-                drawContext.scissorStack.peek()
             )
-            drawContext.guiRenderState.addText(textState)
-            currentY += textRenderer.lineHeight * textScale
+            currentY += lineStep
         }
-    }
-
-    override fun _drawLine(
-        drawContext: GuiGraphicsExtractor,
-        vertexList: List<Pair<Float, Float>>,
-        color: Long,
-        zOffset: Float,
-    ) {
-        val boundsList = vertexList.toList()
-        drawContext.guiRenderState.addGuiElement(
-            GUIRenderState(
-                RenderUtils.matrixStack.to3x2Joml(),
-                vertexList,
-                boundsList,
-                zOffset,
-                RenderUtils.RGBAColor.fromLongRGBA(color),
-                RenderPipelines.QUADS().build(),
-                drawContext.scissorStack.peek(),
-            )
-        )
-    }
-
-    override fun _drawRect(
-        drawContext: GuiGraphicsExtractor,
-        vertexList: List<Pair<Float, Float>>,
-        color: Long,
-        zOffset: Float,
-    ) {
-        val boundsList = vertexList.toList()
-        drawContext.guiRenderState.addGuiElement(
-            GUIRenderState(
-                RenderUtils.matrixStack.to3x2Joml(),
-                vertexList,
-                boundsList,
-                zOffset,
-                RenderUtils.RGBAColor.fromLongRGBA(color),
-                RenderPipelines.QUADS().build(),
-                drawContext.scissorStack.peek(),
-            )
-        )
-    }
-
-    override fun _drawRoundedRect(
-        drawContext: GuiGraphicsExtractor,
-        x1: Float,
-        y1: Float,
-        x2: Float,
-        y2: Float,
-        vertexList: List<Pair<Float, Float>>,
-        color: Long,
-        zOffset: Float,
-    ) {
-        val boundsList = listOf(
-            Pair(x1, y1),
-            Pair(x2, y1),
-            Pair(x2, y2),
-            Pair(x1, y2)
-        )
-
-        drawContext.guiRenderState.addGuiElement(
-            GUIRenderState(
-                RenderUtils.matrixStack.to3x2Joml(),
-                vertexList,
-                boundsList,
-                zOffset,
-                RenderUtils.RGBAColor.fromLongRGBA(color),
-                RenderPipelines.QUADS().build(),
-                drawContext.scissorStack.peek(),
-            )
-        )
-    }
-
-    override fun _drawGradient(
-        drawContext: GuiGraphicsExtractor,
-        vertexAndColorList: List<Triple<Float, Float, Long>>,
-        zOffset: Float,
-    ) {
-        val boundsList = vertexAndColorList.map { (x, y, _) -> Pair(x, y) }
-        drawContext.guiRenderState.addGuiElement(
-            GradientGUIRenderState(
-                GUIRenderState(
-                    RenderUtils.matrixStack.to3x2Joml(),
-                    listOf(),
-                    boundsList,
-                    zOffset,
-                    RenderUtils.RGBAColor(255, 255, 255, 255),
-                    RenderPipelines.QUADS().build(),
-                    drawContext.scissorStack.peek(),
-                ),
-                vertexAndColorList,
-            )
-        )
-    }
-
-    override fun _drawCircle(
-        drawContext: GuiGraphicsExtractor,
-        minX: Float,
-        maxX: Float,
-        minY: Float,
-        maxY: Float,
-        vertexList: List<Pair<Float, Float>>,
-        color: Long,
-        zOffset: Float,
-    ) {
-        val boundsList = listOf(
-            Pair(minX, minY),
-            Pair(maxX, minY),
-            Pair(maxX, maxY),
-            Pair(minX, maxY)
-        )
-
-        drawContext.guiRenderState.addGuiElement(
-            GUIRenderState(
-                RenderUtils.matrixStack.to3x2Joml(),
-                vertexList,
-                boundsList,
-                zOffset,
-                RenderUtils.RGBAColor.fromLongRGBA(color),
-                RenderPipelines.QUADS().build(),
-                drawContext.scissorStack.peek(),
-            )
-        )
-    }
-
-    override fun _drawImage(
-        drawContext: GuiGraphicsExtractor,
-        image: Image,
-        texture: DynamicTexture,
-        vertexList: List<Pair<Float, Float>>,
-        uvList: List<Pair<Float, Float>>,
-        color: Long,
-        zOffset: Float,
-    ) {
-        val sampler = RenderSystem.getSamplerCache().getSampler(
-            AddressMode.CLAMP_TO_EDGE,
-            AddressMode.CLAMP_TO_EDGE,
-            FilterMode.LINEAR,
-            FilterMode.NEAREST,
-            false
-        )
-        val boundsList = vertexList.toList()
-        drawContext.guiRenderState.addGuiElement(
-            TexturedGUIRenderState(
-                GUIRenderState(
-                    RenderUtils.matrixStack.to3x2Joml(),
-                    vertexList,
-                    boundsList,
-                    zOffset,
-                    RenderUtils.RGBAColor.fromLongRGBA(color),
-                    RenderPipelines.TEXTURED_QUADS().build(),
-                    drawContext.scissorStack.peek()
-                ),
-                TextureSetup.singleTexture(texture.textureView, sampler),
-                uvList,
-            )
-        )
     }
 
     val cachedEntityRenderStateResultsMap: LRUCacheMap<String, EntityRenderStateResult> = LRUCacheMap(64)

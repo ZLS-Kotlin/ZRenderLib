@@ -1,16 +1,168 @@
 package org.zephy.zrenderlib
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-import org.zephy.zrenderlib.RenderUtils.RGBAColor
+import org.joml.Matrix3x2f
 import org.zephy.zrenderlib.RenderUtils.RenderColor
+import org.zephy.zrenderlib.renderstates.GUIRenderState
+import org.zephy.zrenderlib.renderstates.GradientGUIRenderState
+import org.zephy.zrenderlib.renderstates.TexturedGUIRenderState
 
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.client.gui.navigation.ScreenRectangle
+import net.minecraft.client.gui.render.TextureSetup
+import com.mojang.blaze3d.systems.RenderSystem
+
+//#if MC<26.3
+//$$import com.mojang.blaze3d.textures.AddressMode
+//$$import com.mojang.blaze3d.textures.FilterMode
+//#else
+import com.mojang.renderpearl.api.textures.AddressMode
+import com.mojang.renderpearl.api.textures.FilterMode
+//#endif
 
 abstract class BaseGUIRenderer {
+    private val colorPipeline by lazy(LazyThreadSafetyMode.NONE) {
+        RenderPipelines.QUADS().setLocation("gui_quads").setDepthTestFunction(null).build()
+    }
+    private val texturedPipeline by lazy(LazyThreadSafetyMode.NONE) {
+        RenderPipelines.TEXTURED_QUADS().setLocation("gui_textured_quads").setDepthTestFunction(null).build()
+    }
+    private val imageSampler by lazy(LazyThreadSafetyMode.NONE) {
+        RenderSystem.getSamplerCache().getSampler(
+            AddressMode.CLAMP_TO_EDGE,
+            AddressMode.CLAMP_TO_EDGE,
+            FilterMode.LINEAR,
+            FilterMode.NEAREST,
+            false,
+        )
+    }
+
+    private var edgeScratch = FloatArray(256)
+    private val quarterTrigCache = HashMap<Int, FloatArray>()
+    private val circleTrigCache = HashMap<Int, FloatArray>()
+
+    private fun ensureEdgeScratch(floatCount: Int): FloatArray {
+        if (edgeScratch.size < floatCount) edgeScratch = FloatArray(floatCount)
+        return edgeScratch
+    }
+
+    private fun quarterTrig(segments: Int): FloatArray = quarterTrigCache.getOrPut(segments) {
+        val table = FloatArray((segments + 1) * 2)
+        val step = (PI / 2.0) / segments
+        for (i in 0..segments) {
+            val a = step * i
+            table[i * 2] = cos(a).toFloat()
+            table[i * 2 + 1] = sin(a).toFloat()
+        }
+        table
+    }
+
+    private fun circleTrig(edges: Int): FloatArray = circleTrigCache.getOrPut(edges) {
+        val table = FloatArray((edges + 1) * 2)
+        val step = (2.0 * PI) / edges
+        for (i in 0..edges) {
+            val a = (i % edges) * step
+            table[i * 2] = cos(a).toFloat()
+            table[i * 2 + 1] = sin(a).toFloat()
+        }
+        table
+    }
+
+    protected fun isClippedByScissor(
+        matrix: Matrix3x2f,
+        scissor: ScreenRectangle?,
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+    ): Boolean {
+        if (scissor == null) return false
+        val sLeft = scissor.left()
+        val sRight = scissor.right()
+        val sTop = scissor.top()
+        val sBottom = scissor.bottom()
+        if (sRight <= sLeft || sBottom <= sTop) return true
+
+        val m00 = matrix.m00()
+        val m01 = matrix.m01()
+        val m10 = matrix.m10()
+        val m11 = matrix.m11()
+        val m20 = matrix.m20()
+        val m21 = matrix.m21()
+
+        if (m01 == 0f && m10 == 0f) {
+            val tx1 = m00 * x1 + m20
+            val tx2 = m00 * x2 + m20
+            if (maxOf(tx1, tx2) <= sLeft || minOf(tx1, tx2) >= sRight) return true
+            val ty1 = m11 * y1 + m21
+            val ty2 = m11 * y2 + m21
+            return maxOf(ty1, ty2) <= sTop || minOf(ty1, ty2) >= sBottom
+        }
+
+        val cx0 = m00 * x1 + m10 * y1 + m20
+        val cy0 = m01 * x1 + m11 * y1 + m21
+        val cx1 = m00 * x2 + m10 * y1 + m20
+        val cy1 = m01 * x2 + m11 * y1 + m21
+        val cx2 = m00 * x2 + m10 * y2 + m20
+        val cy2 = m01 * x2 + m11 * y2 + m21
+        val cx3 = m00 * x1 + m10 * y2 + m20
+        val cy3 = m01 * x1 + m11 * y2 + m21
+
+        val minX = minOf(minOf(cx0, cx1), minOf(cx2, cx3))
+        val maxX = maxOf(maxOf(cx0, cx1), maxOf(cx2, cx3))
+        if (maxX <= sLeft || minX >= sRight) return true
+        val minY = minOf(minOf(cy0, cy1), minOf(cy2, cy3))
+        val maxY = maxOf(maxOf(cy0, cy1), maxOf(cy2, cy3))
+        return maxY <= sTop || minY >= sBottom
+    }
+
+    private fun addShape(
+        drawContext: GuiGraphicsExtractor,
+        matrix: Matrix3x2f,
+        scissor: ScreenRectangle?,
+        vertices: FloatArray,
+        color: Long,
+    ) {
+        if ((color and 0xFFL) == 0L) return
+        drawContext.guiRenderState.addGuiElement(
+            GUIRenderState(
+                matrix,
+                vertices,
+                RenderUtils.rgbaToArgb(color),
+                colorPipeline,
+                scissor,
+            )
+        )
+    }
+
+    private fun addShape(drawContext: GuiGraphicsExtractor, vertices: FloatArray, color: Long) {
+        addShape(drawContext, RenderUtils.guiMatrix(drawContext), drawContext.scissorStack.peek(), vertices, color)
+    }
+
+    private fun fan(centerX: Float, centerY: Float, edges: FloatArray, count: Int): FloatArray {
+        val triangles = count - 1
+        val vertices = FloatArray(((triangles + 1) / 2) * 8)
+        var v = 0
+        var i = 0
+        while (i < triangles) {
+            val last = if (i + 1 < triangles) i + 2 else i + 1
+            vertices[v++] = centerX
+            vertices[v++] = centerY
+            vertices[v++] = edges[i * 2]
+            vertices[v++] = edges[i * 2 + 1]
+            vertices[v++] = edges[(i + 1) * 2]
+            vertices[v++] = edges[(i + 1) * 2 + 1]
+            vertices[v++] = edges[last * 2]
+            vertices[v++] = edges[last * 2 + 1]
+            i += 2
+        }
+        return vertices
+    }
+
     @JvmOverloads
     fun drawStringWithShadowRGBA(
         drawContext: GuiGraphicsExtractor,
@@ -24,11 +176,10 @@ abstract class BaseGUIRenderer {
         textScale: Float = 1f,
         renderBackground: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f,
     ) {
         drawString(
             drawContext,
-            text, xPosition, yPosition, RGBAColor(red, green, blue, alpha).getLong(), textScale, renderBackground, true, maxWidth, zOffset
+            text, xPosition, yPosition, RenderColor(red, green, blue, alpha).getLong(), textScale, renderBackground, true, maxWidth
         )
     }
 
@@ -42,11 +193,10 @@ abstract class BaseGUIRenderer {
         textScale: Float = 1f,
         renderBackground: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f,
     ) {
         drawString(
             drawContext,
-            text, xPosition, yPosition, RGBAColor.fromIntArray(colorArray).getLongRGBA(), textScale, renderBackground, true, maxWidth, zOffset
+            text, xPosition, yPosition, RenderColor.fromIntArray(colorArray).getLongRGBA(), textScale, renderBackground, true, maxWidth
         )
     }
 
@@ -56,15 +206,14 @@ abstract class BaseGUIRenderer {
         text: String,
         xPosition: Float,
         yPosition: Float,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         textScale: Float = 1f,
         renderBackground: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f,
     ) {
         drawString(
             drawContext,
-            text, xPosition, yPosition, color.getLongRGBA(), textScale, renderBackground, true, maxWidth, zOffset
+            text, xPosition, yPosition, color.getLongRGBA(), textScale, renderBackground, true, maxWidth
         )
     }
 
@@ -78,11 +227,10 @@ abstract class BaseGUIRenderer {
         textScale: Float = 1f,
         renderBackground: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f,
     ) {
         drawString(
             drawContext,
-            text, xPosition, yPosition, color, textScale, renderBackground, true, maxWidth, zOffset
+            text, xPosition, yPosition, color, textScale, renderBackground, true, maxWidth
         )
     }
 
@@ -100,11 +248,10 @@ abstract class BaseGUIRenderer {
         renderBackground: Boolean = false,
         textShadow: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f,
     ) {
         drawString(
             drawContext,
-            text, xPosition, yPosition, RGBAColor(red, green, blue, alpha).getLong(), textScale, renderBackground, textShadow, maxWidth, zOffset
+            text, xPosition, yPosition, RenderColor(red, green, blue, alpha).getLong(), textScale, renderBackground, textShadow, maxWidth
         )
     }
 
@@ -119,11 +266,10 @@ abstract class BaseGUIRenderer {
         renderBackground: Boolean = false,
         textShadow: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f,
     ) {
         drawString(
             drawContext,
-            text, xPosition, yPosition, RGBAColor.fromIntArray(colorArray).getLongRGBA(), textScale, renderBackground, textShadow, maxWidth, zOffset
+            text, xPosition, yPosition, RenderColor.fromIntArray(colorArray).getLongRGBA(), textScale, renderBackground, textShadow, maxWidth
         )
     }
 
@@ -133,16 +279,15 @@ abstract class BaseGUIRenderer {
         text: String,
         xPosition: Float,
         yPosition: Float,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         textScale: Float = 1f,
         renderBackground: Boolean = false,
         textShadow: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f,
     ) {
         drawString(
             drawContext,
-            text, xPosition, yPosition, color.getLongRGBA(), textScale, renderBackground, textShadow, maxWidth, zOffset
+            text, xPosition, yPosition, color.getLongRGBA(), textScale, renderBackground, textShadow, maxWidth
         )
     }
 
@@ -156,7 +301,6 @@ abstract class BaseGUIRenderer {
         renderBackground: Boolean = false,
         textShadow: Boolean = false,
         maxWidth: Int = 512,
-        zOffset: Float = 0f,
     )
 
     @JvmOverloads
@@ -171,11 +315,10 @@ abstract class BaseGUIRenderer {
         blue: Int = 255,
         alpha: Int = 255,
         lineThickness: Float = 1f,
-        zOffset: Float = 0f,
     ) {
         drawLine(
             drawContext,
-            startX, startY, endX, endY, RGBAColor(red, green, blue, alpha).getLong(), lineThickness, zOffset
+            startX, startY, endX, endY, RenderColor(red, green, blue, alpha).getLong(), lineThickness
         )
     }
 
@@ -188,11 +331,10 @@ abstract class BaseGUIRenderer {
         endY: Float,
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
         lineThickness: Float = 1f,
-        zOffset: Float = 0f,
     ) {
         drawLine(
             drawContext,
-            startX, startY, endX, endY, RGBAColor.fromIntArray(colorArray).getLongRGBA(), lineThickness, zOffset
+            startX, startY, endX, endY, RenderColor.fromIntArray(colorArray).getLongRGBA(), lineThickness
         )
     }
 
@@ -203,13 +345,12 @@ abstract class BaseGUIRenderer {
         startY: Float,
         endX: Float,
         endY: Float,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         lineThickness: Float = 1f,
-        zOffset: Float = 0f,
     ) {
         drawLine(
             drawContext,
-            startX, startY, endX, endY, color.getLongRGBA(), lineThickness, zOffset
+            startX, startY, endX, endY, color.getLongRGBA(), lineThickness
         )
     }
 
@@ -222,33 +363,37 @@ abstract class BaseGUIRenderer {
         endY: Float,
         color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
         lineThickness: Float = 1f,
-        zOffset: Float = 0f,
     ) {
+        if ((color and 0xFFL) == 0L) return
+        val halfThickness = lineThickness / 2f
+        val scissor = drawContext.scissorStack.peek()
+        val matrix = RenderUtils.guiMatrix(drawContext)
+        if (scissor != null && isClippedByScissor(
+                matrix, scissor,
+                minOf(startX, endX) - halfThickness, minOf(startY, endY) - halfThickness,
+                maxOf(startX, endX) + halfThickness, maxOf(startY, endY) + halfThickness,
+            )
+        ) return
+
         val dx = endX - startX
         val dy = endY - startY
         val len = sqrt(dx * dx + dy * dy)
-        val halfThickness = lineThickness / 2f
         val offsetX = if (len > 0) -dy / len * halfThickness else 0f
         val offsetY = if (len > 0) dx / len * halfThickness else 0f
 
-        val vertexList = listOf(
-            Pair(startX + offsetX, startY + offsetY),
-            Pair(endX + offsetX, endY + offsetY),
-            Pair(endX - offsetX, endY - offsetY),
-            Pair(startX - offsetX, startY - offsetY)
-        )
-        _drawLine(
+        addShape(
             drawContext,
-            vertexList, color, zOffset
+            matrix,
+            scissor,
+            floatArrayOf(
+                startX + offsetX, startY + offsetY,
+                endX + offsetX, endY + offsetY,
+                endX - offsetX, endY - offsetY,
+                startX - offsetX, startY - offsetY,
+            ),
+            color,
         )
     }
-
-    abstract fun _drawLine(
-        drawContext: GuiGraphicsExtractor,
-        vertexList: List<Pair<Float, Float>>,
-        color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
-        zOffset: Float = 0f,
-    )
 
     @JvmOverloads
     fun drawSquareRGBA(
@@ -260,11 +405,10 @@ abstract class BaseGUIRenderer {
         green: Int = 255,
         blue: Int = 255,
         alpha: Int = 255,
-        zOffset: Float = 0f,
     ) {
         drawRect(
             drawContext,
-            xPosition, yPosition, size, size, RGBAColor(red, green, blue, alpha).getLong(), zOffset
+            xPosition, yPosition, size, size, RenderColor(red, green, blue, alpha).getLong()
         )
     }
 
@@ -275,11 +419,10 @@ abstract class BaseGUIRenderer {
         yPosition: Float,
         size: Float = 1f,
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
-        zOffset: Float = 0f,
     ) {
         drawRect(
             drawContext,
-            xPosition, yPosition, size, size, RGBAColor.fromIntArray(colorArray).getLongRGBA(), zOffset
+            xPosition, yPosition, size, size, RenderColor.fromIntArray(colorArray).getLongRGBA()
         )
     }
 
@@ -289,12 +432,11 @@ abstract class BaseGUIRenderer {
         xPosition: Float,
         yPosition: Float,
         size: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
-        zOffset: Float = 0f,
+        color: RenderColor = RenderUtils.defaultRenderColor,
     ) {
         drawRect(
             drawContext,
-            xPosition, yPosition, size, size, color.getLongRGBA(), zOffset
+            xPosition, yPosition, size, size, color.getLongRGBA()
         )
     }
 
@@ -305,11 +447,10 @@ abstract class BaseGUIRenderer {
         yPosition: Float,
         size: Float = 1f,
         color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
-        zOffset: Float = 0f,
     ) {
         drawRect(
             drawContext,
-            xPosition, yPosition, size, size, color, zOffset
+            xPosition, yPosition, size, size, color
         )
     }
 
@@ -324,11 +465,10 @@ abstract class BaseGUIRenderer {
         green: Int = 255,
         blue: Int = 255,
         alpha: Int = 255,
-        zOffset: Float = 0f,
     ) {
         drawRect(
             drawContext,
-            xPosition, yPosition, width, height, RGBAColor(red, green, blue, alpha).getLong(), zOffset
+            xPosition, yPosition, width, height, RenderColor(red, green, blue, alpha).getLong()
         )
     }
 
@@ -340,11 +480,10 @@ abstract class BaseGUIRenderer {
         width: Float = 1f,
         height: Float = 1f,
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
-        zOffset: Float = 0f,
     ) {
         drawRect(
             drawContext,
-            xPosition, yPosition, width, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), zOffset
+            xPosition, yPosition, width, height, RenderColor.fromIntArray(colorArray).getLongRGBA()
         )
     }
 
@@ -355,12 +494,11 @@ abstract class BaseGUIRenderer {
         yPosition: Float,
         width: Float = 1f,
         height: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
-        zOffset: Float = 0f,
+        color: RenderColor = RenderUtils.defaultRenderColor,
     ) {
         drawRect(
             drawContext,
-            xPosition, yPosition, width, height, color.getLongRGBA(), zOffset
+            xPosition, yPosition, width, height, color.getLongRGBA()
         )
     }
 
@@ -372,31 +510,17 @@ abstract class BaseGUIRenderer {
         width: Float = 1f,
         height: Float = 1f,
         color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
-        zOffset: Float = 0f,
     ) {
+        if ((color and 0xFFL) == 0L) return
         val x1 = xPosition
         val x2 = xPosition + width
         val y1 = yPosition
         val y2 = yPosition + height
-        val vertexList = listOf(
-            Pair(x1, y1),
-            Pair(x1, y2),
-            Pair(x2, y2),
-            Pair(x2, y1),
-        )
-
-        _drawRect(
-            drawContext,
-            vertexList, color, zOffset
-        )
+        val scissor = drawContext.scissorStack.peek()
+        val matrix = RenderUtils.guiMatrix(drawContext)
+        if (scissor != null && isClippedByScissor(matrix, scissor, x1, y1, x2, y2)) return
+        addShape(drawContext, matrix, scissor, floatArrayOf(x1, y1, x1, y2, x2, y2, x2, y1), color)
     }
-
-    abstract fun _drawRect(
-        drawContext: GuiGraphicsExtractor,
-        vertexList: List<Pair<Float, Float>>,
-        color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
-        zOffset: Float = 0f,
-    )
 
     @JvmOverloads
     fun drawRoundedRectRGBA(
@@ -410,13 +534,12 @@ abstract class BaseGUIRenderer {
         green: Int = 255,
         blue: Int = 255,
         alpha: Int = 255,
-        flatCorners: List<RenderUtils.FlattenRoundedRectCorner> = emptyList(),
-        segments: Int = 16,
-        zOffset: Float = 0f,
+        flatCorners: Int = RenderUtils.FLAT_NONE,
+        segments: Int = 0,
     ) {
         drawRoundedRect(
             drawContext,
-            xPosition, yPosition, width, height, radius, RGBAColor(red, green, blue, alpha).getLong(), flatCorners, segments, zOffset
+            xPosition, yPosition, width, height, radius, RenderColor(red, green, blue, alpha).getLong(), flatCorners, segments
         )
     }
 
@@ -429,13 +552,12 @@ abstract class BaseGUIRenderer {
         height: Float,
         radius: Float = 4f,
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
-        flatCorners: List<RenderUtils.FlattenRoundedRectCorner> = emptyList(),
-        segments: Int = 16,
-        zOffset: Float = 0f,
+        flatCorners: Int = RenderUtils.FLAT_NONE,
+        segments: Int = 0,
     ) {
         drawRoundedRect(
             drawContext,
-            xPosition, yPosition, width, height, radius, RGBAColor.fromIntArray(colorArray).getLongRGBA(), flatCorners, segments, zOffset
+            xPosition, yPosition, width, height, radius, RenderColor.fromIntArray(colorArray).getLongRGBA(), flatCorners, segments
         )
     }
 
@@ -447,14 +569,13 @@ abstract class BaseGUIRenderer {
         width: Float = 1f,
         height: Float = 1f,
         radius: Float = 4f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
-        flatCorners: List<RenderUtils.FlattenRoundedRectCorner> = emptyList(),
-        segments: Int = 16,
-        zOffset: Float = 0f,
+        color: RenderColor = RenderUtils.defaultRenderColor,
+        flatCorners: Int = RenderUtils.FLAT_NONE,
+        segments: Int = 0,
     ) {
         drawRoundedRect(
             drawContext,
-            xPosition, yPosition, width, height, radius, color.getLongRGBA(), flatCorners, segments, zOffset
+            xPosition, yPosition, width, height, radius, color.getLongRGBA(), flatCorners, segments
         )
     }
 
@@ -467,88 +588,125 @@ abstract class BaseGUIRenderer {
         height: Float = 1f,
         radius: Float = 4f,
         color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
-        flatCorners: List<RenderUtils.FlattenRoundedRectCorner> = emptyList(),
-        segments: Int = 16,
-        zOffset: Float = 0f,
+        flatCorners: Int = RenderUtils.FLAT_NONE,
+        segments: Int = 0,
     ) {
+        if ((color and 0xFFL) == 0L) return
         val x1 = xPosition
         val y1 = yPosition
         val x2 = xPosition + width
         val y2 = yPosition + height
+        val scissor = drawContext.scissorStack.peek()
+        val matrix = RenderUtils.guiMatrix(drawContext)
+        if (scissor != null && isClippedByScissor(matrix, scissor, x1, y1, x2, y2)) return
 
         val centerX = (x1 + x2) / 2f
         val centerY = (y1 + y2) / 2f
-        val clampedRadius = radius.coerceAtMost(minOf(width, height) / 2f)
-        val flatCornersSet = flatCorners.toSet()
+        val r = radius.coerceAtMost(minOf(width, height) / 2f)
 
-        val edgeVertices = mutableListOf<Pair<Float, Float>>()
-        fun addCornerVertices(cx: Float, cy: Float, r: Float, startAngle: Float, endAngle: Float, segs: Int) {
-            val angleStep = (endAngle - startAngle) / segs
-            for (i in 1..segs) {
-                val angle = Math.toRadians((startAngle + angleStep * i).toDouble())
-                val x = cx + (r * cos(angle)).toFloat()
-                val y = cy + (r * sin(angle)).toFloat()
-                edgeVertices.add(Pair(x, y))
+        val segmentCount = if (segments > 0) segments else (r * RenderUtils.screen.getScale().toFloat() / 2f).toInt().coerceIn(2, 16)
+        val edges = ensureEdgeScratch((5 + 4 * (segmentCount + 1)) * 2)
+        val trig = if (r > 0f && flatCorners != RenderUtils.ALL_FLAT_CORNERS) quarterTrig(segmentCount) else null
+        var count = 0
+
+        edges[count * 2] = x2 - r
+        edges[count * 2 + 1] = y1
+        count++
+
+        // Top-Right (270..360): cos(270+a)=sin(a), sin(270+a)=-cos(a)
+        if ((flatCorners and RenderUtils.FLAT_TOP_RIGHT) != 0 || r <= 0f) {
+            edges[count * 2] = x2
+            edges[count * 2 + 1] = y1
+            count++
+        } else {
+            val cx = x2 - r
+            val cy = y1 + r
+            val t = trig!!
+            for (i in 1..segmentCount) {
+                edges[count * 2] = cx + r * t[i * 2 + 1]
+                edges[count * 2 + 1] = cy - r * t[i * 2]
+                count++
             }
+            edges[count * 2] = x2
+            edges[count * 2 + 1] = y1 + r
+            count++
         }
 
-        edgeVertices.add(Pair(x2 - clampedRadius, y1))
-        if (RenderUtils.FlattenRoundedRectCorner.TOP_RIGHT in flatCornersSet) {
-            edgeVertices.add(Pair(x2, y1))
+        edges[count * 2] = x2
+        edges[count * 2 + 1] = y2 - r
+        count++
+
+        // Bottom-Right (0..90): cos(a), sin(a)
+        if ((flatCorners and RenderUtils.FLAT_BOTTOM_RIGHT) != 0 || r <= 0f) {
+            edges[count * 2] = x2
+            edges[count * 2 + 1] = y2
+            count++
         } else {
-            addCornerVertices(x2 - clampedRadius, y1 + clampedRadius, clampedRadius, 270f, 360f, segments)
-            edgeVertices.add(Pair(x2, y1 + clampedRadius))
+            val cx = x2 - r
+            val cy = y2 - r
+            val t = trig!!
+            for (i in 1..segmentCount) {
+                edges[count * 2] = cx + r * t[i * 2]
+                edges[count * 2 + 1] = cy + r * t[i * 2 + 1]
+                count++
+            }
+            edges[count * 2] = x2 - r
+            edges[count * 2 + 1] = y2
+            count++
         }
 
-        edgeVertices.add(Pair(x2, y2 - clampedRadius))
-        if (RenderUtils.FlattenRoundedRectCorner.BOTTOM_RIGHT in flatCornersSet) {
-            edgeVertices.add(Pair(x2, y2))
+        edges[count * 2] = x1 + r
+        edges[count * 2 + 1] = y2
+        count++
+
+        // Bottom-Left (90..180): cos(90+a)=-sin(a), sin(90+a)=cos(a)
+        if ((flatCorners and RenderUtils.FLAT_BOTTOM_LEFT) != 0 || r <= 0f) {
+            edges[count * 2] = x1
+            edges[count * 2 + 1] = y2
+            count++
         } else {
-            addCornerVertices(x2 - clampedRadius, y2 - clampedRadius, clampedRadius, 0f, 90f, segments)
-            edgeVertices.add(Pair(x2 - clampedRadius, y2))
+            val cx = x1 + r
+            val cy = y2 - r
+            val t = trig!!
+            for (i in 1..segmentCount) {
+                edges[count * 2] = cx - r * t[i * 2 + 1]
+                edges[count * 2 + 1] = cy + r * t[i * 2]
+                count++
+            }
+            edges[count * 2] = x1
+            edges[count * 2 + 1] = y2 - r
+            count++
         }
 
-        edgeVertices.add(Pair(x1 + clampedRadius, y2))
-        if (RenderUtils.FlattenRoundedRectCorner.BOTTOM_LEFT in flatCornersSet) {
-            edgeVertices.add(Pair(x1, y2))
+        edges[count * 2] = x1
+        edges[count * 2 + 1] = y1 + r
+        count++
+
+        // Top-Left (180..270): cos(180+a)=-cos(a), sin(180+a)=-sin(a)
+        if ((flatCorners and RenderUtils.FLAT_TOP_LEFT) != 0 || r <= 0f) {
+            edges[count * 2] = x1
+            edges[count * 2 + 1] = y1
+            count++
         } else {
-            addCornerVertices(x1 + clampedRadius, y2 - clampedRadius, clampedRadius, 90f, 180f, segments)
-            edgeVertices.add(Pair(x1, y2 - clampedRadius))
+            val cx = x1 + r
+            val cy = y1 + r
+            val t = trig!!
+            for (i in 1..segmentCount) {
+                edges[count * 2] = cx - r * t[i * 2]
+                edges[count * 2 + 1] = cy - r * t[i * 2 + 1]
+                count++
+            }
+            edges[count * 2] = x1 + r
+            edges[count * 2 + 1] = y1
+            count++
         }
 
-        edgeVertices.add(Pair(x1, y1 + clampedRadius))
-        if (RenderUtils.FlattenRoundedRectCorner.TOP_LEFT in flatCornersSet) {
-            edgeVertices.add(Pair(x1, y1))
-        } else {
-            addCornerVertices(x1 + clampedRadius, y1 + clampedRadius, clampedRadius, 180f, 270f, segments)
-            edgeVertices.add(Pair(x1 + clampedRadius, y1))
-        }
-        edgeVertices.add(Pair(x2 - clampedRadius, y1))
+        edges[count * 2] = x2 - r
+        edges[count * 2 + 1] = y1
+        count++
 
-        val vertexList = mutableListOf<Pair<Float, Float>>()
-        for (i in 0 until edgeVertices.size - 1) {
-            vertexList.add(Pair(centerX, centerY))
-            vertexList.add(edgeVertices[i])
-            vertexList.add(edgeVertices[i + 1])
-            vertexList.add(edgeVertices[i])
-        }
-
-        _drawRoundedRect(
-            drawContext,
-            x1, y1, x2, y2, vertexList, color, zOffset
-        )
+        addShape(drawContext, matrix, scissor, fan(centerX, centerY, edges, count), color)
     }
-
-    abstract fun _drawRoundedRect(
-        drawContext: GuiGraphicsExtractor,
-        x1: Float,
-        y1: Float,
-        x2: Float,
-        y2: Float,
-        vertexList: List<Pair<Float, Float>>,
-        color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
-        zOffset: Float = 0f,
-    )
 
     @JvmOverloads
     fun drawSimpleGradientRGBA(
@@ -566,13 +724,12 @@ abstract class BaseGUIRenderer {
         endBlue: Int = 0,
         endAlpha: Int = 255,
         direction: RenderUtils.GradientDirection = RenderUtils.GradientDirection.TOP_LEFT_TO_BOTTOM_RIGHT,
-        zOffset: Float = 0f,
     ) {
-        val startColor = RGBAColor(startRed, startGreen, startBlue, startAlpha).getLong()
-        val endColor = RGBAColor(endRed, endGreen, endBlue, endAlpha).getLong()
+        val startColor = RenderColor(startRed, startGreen, startBlue, startAlpha).getLong()
+        val endColor = RenderColor(endRed, endGreen, endBlue, endAlpha).getLong()
         drawSimpleGradient(
             drawContext,
-            x, y, width, height, startColor, endColor, direction, zOffset
+            x, y, width, height, startColor, endColor, direction
         )
     }
 
@@ -586,13 +743,12 @@ abstract class BaseGUIRenderer {
         startColorArray: IntArray = intArrayOf(255, 255, 255, 255),
         endColorArray: IntArray = intArrayOf(255, 255, 255, 255),
         direction: RenderUtils.GradientDirection = RenderUtils.GradientDirection.TOP_LEFT_TO_BOTTOM_RIGHT,
-        zOffset: Float = 0f,
     ) {
-        val startColor = RGBAColor.fromIntArray(startColorArray).getLong()
-        val endColor = RGBAColor.fromIntArray(endColorArray).getLong()
+        val startColor = RenderColor.fromIntArray(startColorArray).getLong()
+        val endColor = RenderColor.fromIntArray(endColorArray).getLong()
         drawSimpleGradient(
             drawContext,
-            x, y, width, height, startColor, endColor, direction, zOffset
+            x, y, width, height, startColor, endColor, direction
         )
     }
 
@@ -606,12 +762,11 @@ abstract class BaseGUIRenderer {
         startColor: Long = RenderUtils.WHITE,
         endColor: Long = RenderUtils.BLACK,
         direction: RenderUtils.GradientDirection = RenderUtils.GradientDirection.TOP_LEFT_TO_BOTTOM_RIGHT,
-        zOffset: Float = 0f,
     ) {
         val gradientColors = RenderUtils.getGradientColors(direction, startColor, endColor)
         drawGradient(
             drawContext,
-            x, y, width, height, gradientColors.topLeft, gradientColors.topRight, gradientColors.bottomLeft, gradientColors.bottomRight, direction, zOffset
+            x, y, width, height, gradientColors.topLeft, gradientColors.topRight, gradientColors.bottomLeft, gradientColors.bottomRight, direction
         )
     }
 
@@ -627,65 +782,45 @@ abstract class BaseGUIRenderer {
         bottomLeftColor: Long = RenderUtils.BLACK,
         bottomRightColor: Long = RenderUtils.BLACK,
         direction: RenderUtils.GradientDirection = RenderUtils.GradientDirection.TOP_LEFT_TO_BOTTOM_RIGHT,
-        zOffset: Float = 0f,
     ) {
         val x2 = x + width
         val y2 = y + height
+        val scissor = drawContext.scissorStack.peek()
+        val matrix = RenderUtils.guiMatrix(drawContext)
+        if (scissor != null && isClippedByScissor(matrix, scissor, x, y, x2, y2)) return
+        val topLeft = RenderUtils.rgbaToArgb(topLeftColor)
+        val topRight = RenderUtils.rgbaToArgb(topRightColor)
+        val bottomLeft = RenderUtils.rgbaToArgb(bottomLeftColor)
+        val bottomRight = RenderUtils.rgbaToArgb(bottomRightColor)
 
-        // This is really bad, but it works
-        val vertexAndColorList = when (direction) {
+        val (vertices, colors) = when (direction) {
             RenderUtils.GradientDirection.TOP_TO_BOTTOM,
             RenderUtils.GradientDirection.RIGHT_TO_LEFT,
-            RenderUtils.GradientDirection.TOP_RIGHT_TO_BOTTOM_LEFT -> {
-                listOf(
-                    Triple(x, y, topLeftColor),
-                    Triple(x, y2, bottomLeftColor),
-                    Triple(x2, y2, bottomRightColor),
-                    Triple(x2, y, topRightColor),
-                )
-            }
+            RenderUtils.GradientDirection.TOP_RIGHT_TO_BOTTOM_LEFT ->
+                floatArrayOf(x, y, x, y2, x2, y2, x2, y) to intArrayOf(topLeft, bottomLeft, bottomRight, topRight)
 
             RenderUtils.GradientDirection.BOTTOM_TO_TOP,
-            RenderUtils.GradientDirection.BOTTOM_RIGHT_TO_TOP_LEFT -> {
-                listOf(
-                    Triple(x, y2, bottomLeftColor),
-                    Triple(x, y, topLeftColor),
-                    Triple(x2, y, topRightColor),
-                    Triple(x2, y2, bottomRightColor),
-                )
-            }
+            RenderUtils.GradientDirection.BOTTOM_RIGHT_TO_TOP_LEFT ->
+                floatArrayOf(x, y2, x, y, x2, y, x2, y2) to intArrayOf(bottomLeft, topLeft, topRight, bottomRight)
 
             RenderUtils.GradientDirection.LEFT_TO_RIGHT,
-            RenderUtils.GradientDirection.BOTTOM_LEFT_TO_TOP_RIGHT -> {
-                listOf(
-                    Triple(x, y, topLeftColor),
-                    Triple(x2, y, topRightColor),
-                    Triple(x2, y2, bottomRightColor),
-                    Triple(x, y2, bottomLeftColor),
-                )
-            }
+            RenderUtils.GradientDirection.BOTTOM_LEFT_TO_TOP_RIGHT ->
+                floatArrayOf(x, y, x2, y, x2, y2, x, y2) to intArrayOf(topLeft, topRight, bottomRight, bottomLeft)
 
-            RenderUtils.GradientDirection.TOP_LEFT_TO_BOTTOM_RIGHT -> {
-                listOf(
-                    Triple(x2, y, topRightColor),
-                    Triple(x2, y2, bottomRightColor),
-                    Triple(x, y2, bottomLeftColor),
-                    Triple(x, y, topLeftColor),
-                )
-            }
+            RenderUtils.GradientDirection.TOP_LEFT_TO_BOTTOM_RIGHT ->
+                floatArrayOf(x2, y, x2, y2, x, y2, x, y) to intArrayOf(topRight, bottomRight, bottomLeft, topLeft)
         }
 
-        _drawGradient(
-            drawContext,
-            vertexAndColorList, zOffset
+        drawContext.guiRenderState.addGuiElement(
+            GradientGUIRenderState(
+                matrix,
+                vertices,
+                colors,
+                colorPipeline,
+                scissor,
+            )
         )
     }
-
-    abstract fun _drawGradient(
-        drawContext: GuiGraphicsExtractor,
-        vertexAndColorList: List<Triple<Float, Float, Long>>,
-        zOffset: Float = 0f,
-    )
 
     @JvmOverloads
     fun drawSimpleCircleRGBA(
@@ -698,11 +833,10 @@ abstract class BaseGUIRenderer {
         blue: Int = 255,
         alpha: Int = 255,
         edges: Int = 32,
-        zOffset: Float = 0f,
     ) {
         drawCircle(
             drawContext,
-            xPosition, yPosition, radius, radius, RGBAColor(red, green, blue, alpha).getLong(), edges, 0f, 0f, 0f, zOffset
+            xPosition, yPosition, radius, radius, RenderColor(red, green, blue, alpha).getLong(), edges, 0f, 0f, 0f
         )
     }
 
@@ -714,11 +848,10 @@ abstract class BaseGUIRenderer {
         radius: Float = 1f,
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
         edges: Int = 32,
-        zOffset: Float = 0f,
     ) {
         drawCircle(
             drawContext,
-            xPosition, yPosition, radius, radius, RGBAColor.fromIntArray(colorArray).getLongRGBA(), edges, 0f, 0f, 0f, zOffset
+            xPosition, yPosition, radius, radius, RenderColor.fromIntArray(colorArray).getLongRGBA(), edges, 0f, 0f, 0f
         )
     }
 
@@ -728,13 +861,12 @@ abstract class BaseGUIRenderer {
         xPosition: Float,
         yPosition: Float,
         radius: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         edges: Int = 32,
-        zOffset: Float = 0f,
     ) {
         drawCircle(
             drawContext,
-            xPosition, yPosition, radius, radius, color.getLongRGBA(), edges, 0f, 0f, 0f, zOffset
+            xPosition, yPosition, radius, radius, color.getLongRGBA(), edges, 0f, 0f, 0f
         )
     }
 
@@ -746,11 +878,10 @@ abstract class BaseGUIRenderer {
         radius: Float = 1f,
         color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
         edges: Int = 32,
-        zOffset: Float = 0f,
     ) {
         drawCircle(
             drawContext,
-            xPosition, yPosition, radius, radius, color, edges, 0f, 0f, 0f, zOffset
+            xPosition, yPosition, radius, radius, color, edges, 0f, 0f, 0f
         )
     }
 
@@ -769,11 +900,10 @@ abstract class BaseGUIRenderer {
         rotationDegrees: Float = 0f,
         xRotationOffset: Float = 0f,
         yRotationOffset: Float = 0f,
-        zOffset: Float = 0f,
     ) {
         drawCircle(
             drawContext,
-            xPosition, yPosition, xScale, yScale, RGBAColor(red, green, blue, alpha).getLong(), edges, rotationDegrees, xRotationOffset, yRotationOffset, zOffset
+            xPosition, yPosition, xScale, yScale, RenderColor(red, green, blue, alpha).getLong(), edges, rotationDegrees, xRotationOffset, yRotationOffset
         )
     }
 
@@ -789,11 +919,10 @@ abstract class BaseGUIRenderer {
         rotationDegrees: Float = 0f,
         xRotationOffset: Float = 0f,
         yRotationOffset: Float = 0f,
-        zOffset: Float = 0f,
     ) {
         drawCircle(
             drawContext,
-            xPosition, yPosition, xScale, yScale, RGBAColor.fromIntArray(colorArray).getLongRGBA(), edges, rotationDegrees, xRotationOffset, yRotationOffset, zOffset
+            xPosition, yPosition, xScale, yScale, RenderColor.fromIntArray(colorArray).getLongRGBA(), edges, rotationDegrees, xRotationOffset, yRotationOffset
         )
     }
 
@@ -804,16 +933,15 @@ abstract class BaseGUIRenderer {
         yPosition: Float,
         xScale: Float = 1f,
         yScale: Float = 1f,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
+        color: RenderColor = RenderUtils.defaultRenderColor,
         edges: Int = 32,
         rotationDegrees: Float = 0f,
         xRotationOffset: Float = 0f,
         yRotationOffset: Float = 0f,
-        zOffset: Float = 0f,
     ) {
         drawCircle(
             drawContext,
-            xPosition, yPosition, xScale, yScale, color.getLongRGBA(), edges, rotationDegrees, xRotationOffset, yRotationOffset, zOffset
+            xPosition, yPosition, xScale, yScale, color.getLongRGBA(), edges, rotationDegrees, xRotationOffset, yRotationOffset
         )
     }
 
@@ -829,59 +957,38 @@ abstract class BaseGUIRenderer {
         rotationDegrees: Float = 0f,
         xRotationOffset: Float = 0f,
         yRotationOffset: Float = 0f,
-        zOffset: Float = 0f,
     ) {
-        val angleStep = 2f * PI.toFloat() / edges
-        val rotationRadians = rotationDegrees * PI.toFloat() / 180f
-        val cos = cos(rotationRadians)
-        val sin = sin(rotationRadians)
-
-        val centerX = xPosition + xRotationOffset
-        val centerY = yPosition + yRotationOffset
-
-        val vertexList = mutableListOf<Pair<Float, Float>>()
-
-        val edgeVertices = Array(edges) { i ->
-            val angle = i * angleStep
-            val baseX = cos(angle) * xScale
-            val baseY = sin(angle) * yScale
-            val relX = baseX - xRotationOffset
-            val relY = baseY - yRotationOffset
-            val x = relX * cos - relY * sin + xRotationOffset + xPosition
-            val y = relX * sin + relY * cos + yRotationOffset + yPosition
-            Pair(x, y)
+        if (edges <= 0 || (color and 0xFFL) == 0L) return
+        val scissor = drawContext.scissorStack.peek()
+        val matrix = RenderUtils.guiMatrix(drawContext)
+        if (scissor != null && rotationDegrees == 0f) {
+            val rx = abs(xScale)
+            val ry = abs(yScale)
+            if (isClippedByScissor(matrix, scissor, xPosition - rx, yPosition - ry, xPosition + rx, yPosition + ry)) return
+        }
+        val trig = circleTrig(edges)
+        val edgePoints = ensureEdgeScratch((edges + 1) * 2)
+        if (rotationDegrees == 0f) {
+            for (i in 0..edges) {
+                edgePoints[i * 2] = trig[i * 2] * xScale + xPosition
+                edgePoints[i * 2 + 1] = trig[i * 2 + 1] * yScale + yPosition
+            }
+        } else {
+            val rotationRadians = rotationDegrees * PI.toFloat() / 180f
+            val cosR = cos(rotationRadians)
+            val sinR = sin(rotationRadians)
+            val baseX = xRotationOffset + xPosition
+            val baseY = yRotationOffset + yPosition
+            for (i in 0..edges) {
+                val relX = trig[i * 2] * xScale - xRotationOffset
+                val relY = trig[i * 2 + 1] * yScale - yRotationOffset
+                edgePoints[i * 2] = relX * cosR - relY * sinR + baseX
+                edgePoints[i * 2 + 1] = relX * sinR + relY * cosR + baseY
+            }
         }
 
-        for (i in 0 until edges) {
-            val nextIndex = (i + 1) % edges
-            vertexList.add(Pair(centerX, centerY))
-            vertexList.add(edgeVertices[i])
-            vertexList.add(edgeVertices[nextIndex])
-            vertexList.add(edgeVertices[i])
-        }
-
-        val minX = xPosition - xScale
-        val maxX = xPosition + xScale
-        val minY = yPosition - yScale
-        val maxY = yPosition + yScale
-        _drawCircle(
-            drawContext,
-            minX, maxX,
-            minY, maxY,
-            vertexList, color, zOffset
-        )
+        addShape(drawContext, matrix, scissor, fan(xPosition + xRotationOffset, yPosition + yRotationOffset, edgePoints, edges + 1), color)
     }
-
-    abstract fun _drawCircle(
-        drawContext: GuiGraphicsExtractor,
-        minX: Float,
-        maxX: Float,
-        minY: Float,
-        maxY: Float,
-        vertexList: List<Pair<Float, Float>>,
-        color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
-        zOffset: Float = 0f,
-    )
 
     @JvmOverloads
     fun drawImageRGBA(
@@ -895,11 +1002,10 @@ abstract class BaseGUIRenderer {
         green: Int = 255,
         blue: Int = 255,
         alpha: Int = 255,
-        zOffset: Float = 0f,
     ) {
         drawImage(
             drawContext,
-            image, xPosition, yPosition, width, height, RGBAColor(red, green, blue, alpha).getLong(), zOffset
+            image, xPosition, yPosition, width, height, RenderColor(red, green, blue, alpha).getLong()
         )
     }
 
@@ -912,11 +1018,10 @@ abstract class BaseGUIRenderer {
         width: Float? = null,
         height: Float? = null,
         colorArray: IntArray = intArrayOf(255, 255, 255, 255),
-        zOffset: Float = 0f,
     ) {
         drawImage(
             drawContext,
-            image, xPosition, yPosition, width, height, RGBAColor.fromIntArray(colorArray).getLongRGBA(), zOffset
+            image, xPosition, yPosition, width, height, RenderColor.fromIntArray(colorArray).getLongRGBA()
         )
     }
 
@@ -928,12 +1033,11 @@ abstract class BaseGUIRenderer {
         yPosition: Float,
         width: Float? = null,
         height: Float? = null,
-        color: RenderColor = RenderUtils.defaultRGBAColor,
-        zOffset: Float = 0f,
+        color: RenderColor = RenderUtils.defaultRenderColor,
     ) {
         drawImage(
             drawContext,
-            image, xPosition, yPosition, width, height, color.getLongRGBA(), zOffset
+            image, xPosition, yPosition, width, height, color.getLongRGBA()
         )
     }
 
@@ -946,38 +1050,30 @@ abstract class BaseGUIRenderer {
         width: Float? = null,
         height: Float? = null,
         color: Long = RenderUtils.WHITE,
-        zOffset: Float = 0f,
     ) {
-        val texture = image.getTexture() ?: throw IllegalStateException("Image is null.")
+        val texture = image.getTexture() ?: return
+        if ((color and 0xFFL) == 0L) return
         val (drawWidth, drawHeight) = image.getImageSize(width, height)
+        val x2 = xPosition + drawWidth
+        val y2 = yPosition + drawHeight
+        val scissor = drawContext.scissorStack.peek()
+        val matrix = RenderUtils.guiMatrix(drawContext)
+        if (scissor != null && isClippedByScissor(matrix, scissor, xPosition, yPosition, x2, y2)) return
 
-        val vertexList = listOf(
-            Pair(xPosition, yPosition + drawHeight),
-            Pair(xPosition + drawWidth, yPosition + drawHeight),
-            Pair(xPosition + drawWidth, yPosition),
-            Pair(xPosition, yPosition)
-        )
-        val uvList = listOf(
-            Pair(0f, 1f),
-            Pair(1f, 1f),
-            Pair(1f, 0f),
-            Pair(0f, 0f),
-        )
-
-        _drawImage(
-            drawContext,
-            image,
-            texture, vertexList, uvList, color, zOffset
+        drawContext.guiRenderState.addGuiElement(
+            TexturedGUIRenderState(
+                matrix,
+                floatArrayOf(xPosition, y2, x2, y2, x2, yPosition, xPosition, yPosition),
+                IMAGE_UVS,
+                RenderUtils.rgbaToArgb(color),
+                texturedPipeline,
+                scissor,
+                TextureSetup.singleTexture(texture.textureView, imageSampler),
+            )
         )
     }
 
-    abstract fun _drawImage(
-        drawContext: GuiGraphicsExtractor,
-        image: Image,
-        texture: DynamicTexture,
-        vertexList: List<Pair<Float, Float>>,
-        uvList: List<Pair<Float, Float>>,
-        color: Long = RenderUtils.WHITE,
-        zOffset: Float = 0f,
-    )
+    private companion object {
+        val IMAGE_UVS = floatArrayOf(0f, 1f, 1f, 1f, 1f, 0f, 0f, 0f)
+    }
 }

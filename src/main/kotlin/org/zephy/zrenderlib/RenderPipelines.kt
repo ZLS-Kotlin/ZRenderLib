@@ -15,6 +15,7 @@ object RenderPipelines {
             .setLayering(LayeringTransform.NO_LAYERING)
             .disableCull()
             .enableBlend()
+            .enableDepth()
     }
 
     private fun createESPPipelineBuilder(
@@ -28,38 +29,44 @@ object RenderPipelines {
             .setLocation(location)
             .setLayering(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
             .disableCull()
+            .enableBlend()
             .disableDepth()
     }
 
     @JvmStatic
+    @JvmOverloads
     fun LINES(
         drawMode: DrawMode = DrawMode.LINES,
-        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL,
+        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH,
         snippet: RenderSnippet = RenderSnippet.LINES_SNIPPET,
     ): PipelineBuilder = createPipelineBuilder("lines", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun LINES_ESP(
         drawMode: DrawMode = DrawMode.LINES,
-        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL,
+        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH,
         snippet: RenderSnippet = RenderSnippet.LINES_SNIPPET,
     ): PipelineBuilder = createESPPipelineBuilder("lines_esp", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun LINE_STRIP(
         drawMode: DrawMode = DrawMode.LINE_STRIP,
-        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL,
+        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH,
         snippet: RenderSnippet = RenderSnippet.LINES_SNIPPET,
     ): PipelineBuilder = createPipelineBuilder("line_strip", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun LINE_STRIP_ESP(
         drawMode: DrawMode = DrawMode.LINE_STRIP,
-        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL,
+        vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH,
         snippet: RenderSnippet = RenderSnippet.LINES_SNIPPET,
     ): PipelineBuilder = createESPPipelineBuilder("line_strip_esp", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun TRIANGLES(
         drawMode: DrawMode = DrawMode.TRIANGLES,
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
@@ -67,6 +74,7 @@ object RenderPipelines {
     ): PipelineBuilder = createPipelineBuilder("triangles", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun TRIANGLES_ESP(
         drawMode: DrawMode = DrawMode.TRIANGLES,
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
@@ -74,6 +82,7 @@ object RenderPipelines {
     ): PipelineBuilder = createESPPipelineBuilder("triangles_esp", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun TRIANGLE_STRIP(
         drawMode: DrawMode = DrawMode.TRIANGLE_STRIP,
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
@@ -81,6 +90,7 @@ object RenderPipelines {
     ): PipelineBuilder = createPipelineBuilder("triangle_strip", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun TRIANGLE_STRIP_ESP(
         drawMode: DrawMode = DrawMode.TRIANGLE_STRIP,
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
@@ -88,6 +98,7 @@ object RenderPipelines {
     ): PipelineBuilder = createESPPipelineBuilder("triangle_strip_esp", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun TRIANGLE_FAN(
         drawMode: DrawMode = DrawMode.TRIANGLE_FAN,
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
@@ -95,6 +106,7 @@ object RenderPipelines {
     ): PipelineBuilder = createPipelineBuilder("triangle_fan", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun TRIANGLE_FAN_ESP(
         drawMode: DrawMode = DrawMode.TRIANGLE_FAN,
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
@@ -102,6 +114,7 @@ object RenderPipelines {
     ): PipelineBuilder = createESPPipelineBuilder("triangle_fan_esp", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun QUADS(
         drawMode: DrawMode = DrawMode.QUADS,
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
@@ -109,6 +122,7 @@ object RenderPipelines {
     ): PipelineBuilder = createPipelineBuilder("quads", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun QUADS_ESP(
         drawMode: DrawMode = DrawMode.QUADS,
         vertexFormat: VertexFormat = VertexFormat.POSITION_COLOR,
@@ -116,6 +130,7 @@ object RenderPipelines {
     ): PipelineBuilder = createESPPipelineBuilder("quads_esp", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun TEXTURED_QUADS(
         drawMode: DrawMode = DrawMode.QUADS,
         vertexFormat: VertexFormat = VertexFormat.POSITION_TEXTURE_COLOR,
@@ -123,6 +138,7 @@ object RenderPipelines {
     ): PipelineBuilder = createPipelineBuilder("textured_quads", drawMode, vertexFormat, snippet)
 
     @JvmStatic
+    @JvmOverloads
     fun TEXTURED_QUADS_ESP(
         drawMode: DrawMode = DrawMode.QUADS,
         vertexFormat: VertexFormat = VertexFormat.POSITION_TEXTURE_COLOR,

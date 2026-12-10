@@ -66,6 +66,7 @@ class AdvancedDrawContext : AutoCloseable {
         //$$RenderSystem.outputColorTextureOverride = texture.textureView
         //$$RenderSystem.outputDepthTextureOverride = texture.depthTextureView
         //$$block(matrixStack)
+        //$$RenderUtils.flush()
         //$$RenderSystem.outputColorTextureOverride = orgOutputColorTextureOverride
         //$$RenderSystem.outputDepthTextureOverride = orgOutputDepthTextureOverride
         //#else

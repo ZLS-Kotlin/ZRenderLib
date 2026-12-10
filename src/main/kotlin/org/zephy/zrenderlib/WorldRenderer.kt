@@ -1,36 +1,50 @@
 package org.zephy.zrenderlib
 
-import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.font.TextRenderable
-import net.minecraft.client.renderer.StagedVertexBuffer
-import net.minecraft.client.renderer.rendertype.PreparedRenderType
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.network.chat.Component
 import org.joml.Matrix4f
-import java.awt.Color
 
 object WorldRenderer : BaseWorldRenderer() {
     override fun drawString(text: String, xPosition: Float, yPosition: Float, zPosition: Float, color: Long, scale: Float, renderBackground: Boolean, centered: Boolean, textShadow: Boolean, disableDepth: Boolean, maxWidth: Int) {
-        drawText(Component.literal(text), xPosition, yPosition, zPosition, color, scale, renderBackground, centered, textShadow, disableDepth, maxWidth)
+        drawTextLines(RenderUtils.splitString(text, maxWidth), xPosition, yPosition, zPosition, color, scale, renderBackground, centered, textShadow, disableDepth)
     }
 
     @JvmStatic
-    fun getLineRenderLayer(disableDepth: Boolean) = if (disableDepth) RenderLayers.LINES_ESP() else RenderLayers.LINES()
+    fun getLineRenderLayer(disableDepth: Boolean) = RenderLayers.lines(disableDepth)
 
     @JvmStatic
-    fun getQuadRenderLayer(disableDepth: Boolean) = if (disableDepth) RenderLayers.QUADS_ESP() else RenderLayers.QUADS()
+    fun getQuadRenderLayer(disableDepth: Boolean) = RenderLayers.quads(disableDepth)
 
     @JvmStatic
-    fun getTriangleStripRenderLayer(disableDepth: Boolean) = if (disableDepth) RenderLayers.TRIANGLE_STRIP_ESP() else RenderLayers.TRIANGLE_STRIP()
+    fun getTriangleStripRenderLayer(disableDepth: Boolean) = RenderLayers.triangleStrip(disableDepth)
 
     @JvmStatic
-    fun getTriangleRenderLayer(disableDepth: Boolean) = if (disableDepth) RenderLayers.TRIANGLES_ESP() else RenderLayers.TRIANGLES()
+    fun getTriangleRenderLayer(disableDepth: Boolean) = RenderLayers.triangles(disableDepth)
 
     @JvmStatic
     @JvmOverloads
     fun drawTextRGBA(text: Component, xPosition: Float, yPosition: Float, zPosition: Float, red: Int = 255, green: Int = 255, blue: Int = 255, alpha: Int = 255, scale: Float = 1f, renderBackground: Boolean = false, centered: Boolean = false, textShadow: Boolean = true, disableDepth: Boolean = false, maxWidth: Int = 512) {
-        drawText(text, xPosition, yPosition, zPosition, RenderUtils.RGBAColor(red, green, blue, alpha).getLong(), scale, renderBackground, centered, textShadow, disableDepth, maxWidth)
+        drawText(text, xPosition, yPosition, zPosition, RenderUtils.RenderColor(red, green, blue, alpha).getLong(), scale, renderBackground, centered, textShadow, disableDepth, maxWidth)
+    }
+
+    private val textMatrix = Matrix4f()
+    private var textDisplayMode = Font.DisplayMode.NORMAL
+    private var lastTextRenderType: RenderType? = null
+    private var lastTextConsumer: VertexConsumer? = null
+    private val textVisitor = object : Font.GlyphVisitor {
+        override fun acceptRenderable(renderable: TextRenderable) {
+            val renderType = renderable.renderType(textDisplayMode)
+            val consumer = if (renderType === lastTextRenderType) {
+                lastTextConsumer!!
+            } else {
+                lastTextRenderType = renderType
+                RenderUtils.vertexConsumer(renderType, merge = true).also { lastTextConsumer = it }
+            }
+            renderable.render(textMatrix, consumer, 15728880, false)
+        }
     }
 
     @JvmStatic
@@ -48,238 +62,71 @@ object WorldRenderer : BaseWorldRenderer() {
         disableDepth: Boolean = false,
         maxWidth: Int = 512,
     ) {
-        val (lines, width, height) = RenderUtils.splitText(text, maxWidth)
+        drawTextLines(RenderUtils.splitText(text, maxWidth), xPosition, yPosition, zPosition, color, scale, renderBackground, centered, textShadow, disableDepth)
+    }
+
+    private fun drawTextLines(
+        textLines: RenderUtils.TextLines,
+        xPosition: Float,
+        yPosition: Float,
+        zPosition: Float,
+        color: Long,
+        scale: Float,
+        renderBackground: Boolean,
+        centered: Boolean,
+        textShadow: Boolean,
+        disableDepth: Boolean,
+    ) {
+        val lines = textLines.lines
+        val lineWidths = textLines.lineWidths
         val fontRenderer = RenderUtils.getTextRenderer()
         val camera = RenderUtils.getCamera()
-        val cameraPos = RenderUtils.getCameraPos()
+        val cameraPos = RenderUtils.getCameraPos(camera)
+        val rotation = camera.rotation()
 
-        val adjustedScale = (scale * 0.05).toFloat()
-        val xShift = -width / 2
-        val yShift = -height / 2
+        val adjustedScale = scale * 0.05f
+        val xShift = -textLines.width / 2f
+        val yShift = -textLines.height / 2f
         var yOffset = 0
-        val backgroundColorInt = if (renderBackground) {
-            Color(0, 0, 0, 150).rgb
-        } else {
-            Color(0, 0, 0, 0).rgb
-        }
+        val backgroundColorInt = if (renderBackground) 0x96000000.toInt() else 0
+        val colorInt = RenderUtils.rgbaToArgb(color)
+        val baseModel = RenderUtils.matrixStack.peek().model
+        val relX = (xPosition - cameraPos.x).toFloat()
+        val relY = (yPosition - cameraPos.y).toFloat()
+        val relZ = (zPosition - cameraPos.z).toFloat()
+        val lineStep = fontRenderer.lineHeight + 1
 
-        val displayMode = if (disableDepth) Font.DisplayMode.SEE_THROUGH else Font.DisplayMode.NORMAL
-        val stagedVertexBuffer = ZRenderLib.getMinecraft().gameRenderer.renderBuffers().stagedVertexBuffer()
-        val draws = mutableMapOf<RenderType, Pair<StagedVertexBuffer.Draw, PreparedRenderType>>()
+        textDisplayMode = if (disableDepth || RenderUtils.isDepthDisabled()) Font.DisplayMode.SEE_THROUGH else Font.DisplayMode.NORMAL
+        try {
+            for (i in lines.indices) {
+                val line = lines[i]
+                textMatrix.set(baseModel)
+                    .translate(relX, relY + yOffset * adjustedScale, relZ)
+                    .rotate(rotation)
+                    .scale(adjustedScale, -adjustedScale, adjustedScale)
 
-        RenderUtils.baseStartDraw()
-        for (line in lines) {
-            val matrix = Matrix4f(RenderUtils.viewMatrix)
-                .translate(
-                    (xPosition - cameraPos.x).toFloat(),
-                    (yPosition - cameraPos.y + yOffset * adjustedScale).toFloat(),
-                    (zPosition - cameraPos.z).toFloat(),
-                )
-                .rotate(camera.rotation())
-                .scale(adjustedScale, -adjustedScale, adjustedScale)
+                val centerShift = if (centered) {
+                    val lineWidth = if (i < lineWidths.size) lineWidths[i] else RenderUtils.getStringWidth(line)
+                    xShift + (lineWidth / 2f)
+                } else 0f
 
-            val centerShift = if (centered) {
-                xShift + (fontRenderer.width(line) / 2f)
-            } else {
-                0f
+                fontRenderer.prepareText(
+                    line.visualOrderText,
+                    xShift - centerShift,
+                    yShift + yOffset,
+                    colorInt,
+                    textShadow,
+                    false,
+                    backgroundColorInt,
+                ).visit(textVisitor)
+
+                yOffset += lineStep
             }
-
-            val prepared = fontRenderer.prepareText(
-                line.visualOrderText,
-                xShift - centerShift,
-                yShift + yOffset,
-                RenderUtils.ARGBColor.fromLongRGBA(color).getLong().toInt(),
-                textShadow,
-                false,
-                backgroundColorInt,
-            )
-            prepared.visit(object : Font.GlyphVisitor {
-                override fun acceptRenderable(renderable: TextRenderable) {
-                    val renderType = renderable.renderType(displayMode)
-                    val (draw, _) = draws.getOrPut(renderType) {
-                        val draw = stagedVertexBuffer.appendDraw(renderType.format(), renderType.primitiveTopology())
-                        draw to renderType.prepare()
-                    }
-                    renderable.render(matrix, stagedVertexBuffer.getVertexBuilder(draw), 15728880, false)
-                }
-            })
-
-            yOffset += fontRenderer.lineHeight + 1
+        } finally {
+            lastTextRenderType = null
+            lastTextConsumer = null
         }
-
-        stagedVertexBuffer.upload()
-        //#if MC<26.3
-        //$$for ((draw, preparedRenderType) in draws.values) {
-        //$$    val executeInfo = stagedVertexBuffer.getExecuteInfo(draw) ?: continue
-        //$$    preparedRenderType.drawFromBuffer(executeInfo)
-        //$$}
-        //#else
-        val mainTarget = ZRenderLib.getMinecraft().gameRenderer.mainRenderTarget()
-        val colorTextureView = mainTarget.colorTextureView
-        val depthTextureView = mainTarget.depthTextureView
-        if (colorTextureView != null) {
-            RenderUtils.withRenderPass(
-                "${ZRenderLib.MOD_ID} drawText",
-                colorTextureView,
-                depthTextureView,
-            ) { renderPass ->
-                RenderSystem.bindDefaultUniforms(renderPass)
-                for ((draw, preparedRenderType) in draws.values) {
-                    val executeInfo = stagedVertexBuffer.getExecuteInfo(draw) ?: continue
-                    preparedRenderType.drawFromBuffer(executeInfo, renderPass)
-                }
-            }
-        }
-        //#endif
-        stagedVertexBuffer.endDraw()
-        RenderUtils.worldEndDraw()
-    }
-
-    override fun _drawLine(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-    ) {
-        val renderLayer = getLineRenderLayer(disableDepth)
-
-        RenderUtils.baseStartDraw()
-        if (disableDepth) RenderUtils.disableDepth()
-        RenderUtils
-            .begin(renderLayer)
-            .colorizeRGBA(color)
-        vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
-            RenderUtils
-                .pos(x, y, z)
-                .lineWidth(lineWidth)
-                .normal(normalVector)
-        }
-        RenderUtils
-            .draw()
-            .worldEndDraw()
-    }
-
-    override fun _drawBox(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-        wireframe: Boolean,
-    ) {
-        val renderLayer = when {
-            !wireframe -> getTriangleStripRenderLayer(disableDepth)
-            else -> getLineRenderLayer(disableDepth)
-        }
-
-        RenderUtils.baseStartDraw()
-        if (disableDepth) RenderUtils.disableDepth()
-        RenderUtils
-            .begin(renderLayer)
-            .colorizeRGBA(color)
-        vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
-            RenderUtils
-                .pos(x, y, z)
-                .lineWidth(lineWidth)
-                .normal(normalVector)
-        }
-        RenderUtils
-            .draw()
-            .worldEndDraw()
-    }
-
-    // Normals are a bit wrong here, fine enough
-    override fun _drawSphere(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-        wireframe: Boolean,
-    ) {
-        val renderLayer = when {
-            !wireframe -> getQuadRenderLayer(disableDepth)
-            else -> getLineRenderLayer(disableDepth)
-        }
-
-        RenderUtils.baseStartDraw()
-        if (disableDepth) RenderUtils.disableDepth()
-        RenderUtils
-            .begin(renderLayer)
-            .colorizeRGBA(color)
-        vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
-            RenderUtils
-                .pos(x, y, z)
-                .lineWidth(lineWidth)
-                .normal(normalVector)
-        }
-        RenderUtils
-            .draw()
-            .worldEndDraw()
-    }
-
-    // Normals are a bit wrong here, fine enough
-    override fun _drawCylinder(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-        wireframe: Boolean,
-    ) {
-        val renderLayer = when {
-            !wireframe -> getQuadRenderLayer(disableDepth)
-            else -> getLineRenderLayer(disableDepth)
-        }
-
-        RenderUtils.baseStartDraw()
-        if (disableDepth) RenderUtils.disableDepth()
-        RenderUtils
-            .begin(renderLayer)
-            .colorizeRGBA(color)
-        vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
-            RenderUtils
-                .pos(x, y, z)
-                .lineWidth(lineWidth)
-                .normal(normalVector)
-        }
-        RenderUtils
-            .draw()
-            .worldEndDraw()
-    }
-
-    override fun _drawPyramid(
-        vertexAndNormalList: List<RenderUtils.WorldPositionVertex>,
-        color: Long,
-        disableDepth: Boolean,
-        wireframe: Boolean,
-    ) {
-        val renderLayer = when {
-            !wireframe -> getTriangleRenderLayer(disableDepth)
-            else -> getLineRenderLayer(disableDepth)
-        }
-
-        RenderUtils.baseStartDraw()
-        if (disableDepth) RenderUtils.disableDepth()
-        RenderUtils
-            .begin(renderLayer)
-            .colorizeRGBA(color)
-        vertexAndNormalList.forEach { (x, y, z, normalVector, lineWidth) ->
-            RenderUtils
-                .pos(x, y, z)
-                .lineWidth(lineWidth)
-                .normal(normalVector)
-        }
-        RenderUtils
-            .draw()
-            .worldEndDraw()
-    }
-
-    override fun _drawTracer(
-        partialTicks: Float,
-        startPosX: Float,
-        startPosY: Float,
-        startPosZ: Float,
-        endPosX: Float,
-        endPosY: Float,
-        endPosZ: Float,
-        color: Long,
-        disableDepth: Boolean,
-        lineThickness: Float,
-    ) {
-        drawLine(startPosX, startPosY, startPosZ, endPosX, endPosY, endPosZ, color, disableDepth, lineThickness)
+        RenderUtils.colorized = RenderUtils.WHITE
+        RenderUtils.submit()
     }
 }

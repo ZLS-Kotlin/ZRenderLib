@@ -1,11 +1,12 @@
 package org.zephy.zrenderlib.renderstates
 
+import kotlin.math.ceil
+import kotlin.math.floor
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.render.TextureSetup
 import org.joml.Matrix3x2f
-import org.zephy.zrenderlib.RenderUtils
 
 //#if MC<26.3
 //$$import com.mojang.blaze3d.pipeline.RenderPipeline
@@ -13,40 +14,57 @@ import org.zephy.zrenderlib.RenderUtils
 import com.mojang.renderpearl.api.pipeline.RenderPipeline
 //#endif
 
-class GUIRenderState(
+open class GUIRenderState(
     val matrix: Matrix3x2f,
-    val vertexList: List<Pair<Float, Float>>,
-    val boundsList: List<Pair<Float, Float>>,
-    val zOffset: Float,
-    val color: RenderUtils.RenderColor,
+    val vertices: FloatArray,
+    val color: Int,
     val pipeline: RenderPipeline,
-    val scissorArea: ScreenRectangle?
+    val scissorArea: ScreenRectangle?,
 ) : GuiElementRenderState {
+    private val bounds = computeBounds()
+
     override fun buildVertices(vertices: VertexConsumer) {
-        val zPosition = zOffset
-        val newMatrix = RenderUtils.getGUIMatrix(matrix)
-        val [r, g, b, a] = color.getIntComponentsRGBA()
-        vertexList.forEach { [x, y] ->
-            vertices
-                .addVertex(newMatrix, x, y, zPosition)
-                .setColor(r, g, b, a)
+        for (i in 0 until this.vertices.size / 2) {
+            vertex(vertices, i).setColor(color)
         }
+    }
+
+    protected fun vertex(consumer: VertexConsumer, index: Int): VertexConsumer {
+        val x = vertices[index * 2]
+        val y = vertices[index * 2 + 1]
+        return consumer.addVertex(
+            matrix.m00() * x + matrix.m10() * y + matrix.m20(),
+            matrix.m01() * x + matrix.m11() * y + matrix.m21(),
+            0f,
+        )
     }
 
     override fun pipeline(): RenderPipeline = pipeline
     override fun textureSetup(): TextureSetup = TextureSetup.noTexture()
     override fun scissorArea(): ScreenRectangle? = scissorArea
-    override fun bounds(): ScreenRectangle? {
-        if (boundsList.isEmpty()) return null
+    override fun bounds(): ScreenRectangle? = bounds
 
-        val [minX, minY] = boundsList[0]
-        val [maxX, maxY] = boundsList[2]
+    private fun computeBounds(): ScreenRectangle? {
+        if (vertices.isEmpty()) return null
 
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        for (i in vertices.indices step 2) {
+            minX = minOf(minX, vertices[i])
+            maxX = maxOf(maxX, vertices[i])
+            minY = minOf(minY, vertices[i + 1])
+            maxY = maxOf(maxY, vertices[i + 1])
+        }
+
+        val left = floor(minX).toInt()
+        val top = floor(minY).toInt()
         val rect = ScreenRectangle(
-            minX.toInt(),
-            minY.toInt(),
-            (maxX - minX).toInt(),
-            (maxY - minY + 1).toInt(),
+            left,
+            top,
+            maxOf(ceil(maxX).toInt() - left, 1),
+            maxOf(ceil(maxY).toInt() - top, 1),
         ).transformMaxBounds(matrix)
 
         return scissorArea?.intersection(rect) ?: rect

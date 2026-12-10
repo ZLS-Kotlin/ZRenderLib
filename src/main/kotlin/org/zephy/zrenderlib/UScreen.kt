@@ -1,6 +1,7 @@
 package org.zephy.zrenderlib
 
 import com.mojang.blaze3d.systems.RenderSystem
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
@@ -10,8 +11,6 @@ import net.minecraft.network.chat.Component
 import org.zephy.zkeys.KeyModifiers
 import org.zephy.zkeys.toInt
 import org.zephy.zkeys.toModifiers
-
-import net.minecraft.client.gui.GuiGraphicsExtractor
 
 abstract class UScreen(
     val restoreCurrentGuiOnClose: Boolean = false,
@@ -29,12 +28,10 @@ abstract class UScreen(
     private val screenToRestore: Screen? = if (restoreCurrentGuiOnClose) currentScreen else null
     private var suppressBackground = true
 
-    private val advancedDrawContext = AdvancedDrawContext()
-
     private var renderer: Renderer? = null
 
     private var drawContexts = mutableListOf<GuiGraphicsExtractor>()
-    private inline fun <R> withDrawContext(matrixStack: UMatrixStack, block: (GuiGraphicsExtractor) -> R) {
+    private inline fun withDrawContext(matrixStack: UMatrixStack, block: (GuiGraphicsExtractor) -> Unit) {
         val context = drawContexts.last()
         context.pose().pushMatrix()
         matrixStack.to3x2Joml(context.pose())
@@ -56,58 +53,60 @@ abstract class UScreen(
 
     override fun getTitle(): Component = Component.translatable(unlocalizedName ?: "")
 
+    //#if MC>=26.4
+    //$$final override fun extractRenderState(context: GuiGraphicsExtractor) {
+    //$$    val mouseX = context.mouseX()
+    //$$    val mouseY = context.mouseY()
+    //$$    val delta = context.partialTicks()
+    //#else
     final override fun extractRenderState(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        val renderer = renderer ?: uCreateRenderer().also { renderer = it }
-        if (renderer != null) {
-            val renderState = uExtractRenderState(mouseX, mouseY, delta)
-
-            drawContexts.add(context)
-            advancedDrawContext.nextFrame()
-            //#if MC<=26.2
-            //$$advancedDrawContext.drawImmediate(context) { stack ->
-            //#else
-            advancedDrawContext.drawImmediate(context) { stack, _ ->
-            //#endif
-                suppressBackground = false
-                onDrawScreen(stack, mouseX, mouseY, delta)
-                if (renderState.background) {
-                    onDrawBackground(stack, 0)
-                }
-                suppressBackground = true
-            }
-            drawContexts.removeLast()
-
-            val textureView = renderer.render(renderState)
-            RenderUtils.drawTexture(context, textureView)
-            return
-        }
-
-        if (isRendererRequired) {
-            throw NullPointerException("uCreateRenderer() returned null, but immediate rendering is no longer supported on this version. Implement uCreateRenderer()/uExtractRenderState().")
-        }
-
+    //#endif
         drawContexts.add(context)
-        advancedDrawContext.nextFrame()
-        //#if MC<=26.2
-        //$$advancedDrawContext.drawImmediate(context) { stack ->
-        //#else
-        advancedDrawContext.drawImmediate(context) { stack, _ ->
-        //#endif
+        try {
+            val renderer = renderer ?: uCreateRenderer()?.also { renderer = it }
+            if (renderer != null) {
+                val renderState = uExtractRenderState(mouseX, mouseY, delta)
+                superDrawScreen(UMatrixStack(context.pose()), mouseX, mouseY, delta)
+                if (renderState.background) {
+                    onDrawBackground(UMatrixStack(context.pose()), 0)
+                }
+                RenderUtils.drawTexture(context, renderer.render(renderState))
+                return
+            }
+
             suppressBackground = false
-            onDrawScreen(stack, mouseX, mouseY, delta)
+            onDrawScreen(UMatrixStack(context.pose()), mouseX, mouseY, delta)
+        } finally {
             suppressBackground = true
+            drawContexts.removeLast()
         }
-        drawContexts.removeLast()
     }
 
+    private var orgKeyInput: KeyEvent? = null
+
     final override fun keyPressed(input: KeyEvent): Boolean {
+        orgKeyInput = input
         onKeyPressed(input.key, 0.toChar(), input.modifiers.toModifiers())
+        orgKeyInput = null
         return false
     }
 
     final override fun keyReleased(input: KeyEvent): Boolean {
+        orgKeyInput = input
         onKeyReleased(input.key, 0.toChar(), input.modifiers.toModifiers())
+        orgKeyInput = null
         return false
+    }
+
+    private fun keyEvent(keyCode: Int, modifiers: KeyModifiers?): KeyEvent {
+        val org = orgKeyInput?.takeIf { it.key == keyCode }
+        //#if MC>=26.4
+        //$$return KeyEvent(keyCode, org?.keycode ?: 0, modifiers.toInt(), org?.repeat ?: false)
+        //#elseif MC>=26.3
+        return KeyEvent(keyCode, org?.keycode ?: 0, modifiers.toInt())
+        //#else
+        //$$return KeyEvent(keyCode, org?.scancode ?: 0, modifiers.toInt())
+        //#endif
     }
 
     final override fun charTyped(input: CharacterEvent): Boolean {
@@ -128,7 +127,6 @@ abstract class UScreen(
     final override fun mouseClicked(click: MouseButtonEvent, doubled: Boolean): Boolean {
         lastMouseInput = click.buttonInfo
         lastDoubled = doubled
-        if (click.button() == 1) lastClick = ZRenderLib.getTime()
         onMouseClicked(click.x, click.y, click.button())
         lastMouseInput = null
         lastDoubled = null
@@ -155,8 +153,7 @@ abstract class UScreen(
         lastScrolledDX = horizontalAmount
         lastScrolledX = mouseX
         lastScrolledY = mouseY
-        @Suppress("DEPRECATION")
-        onMouseScrolled(delta)
+        onMouseScrolled(mouseX, mouseY, horizontalAmount, delta)
         return false
     }
 
@@ -165,7 +162,6 @@ abstract class UScreen(
     final override fun onClose() {
         renderer?.close()
         renderer = null
-        advancedDrawContext.close()
         onScreenClose()
         restoreGuiScale()
     }
@@ -173,19 +169,20 @@ abstract class UScreen(
     private var lastBackgroundMouseX = 0
     private var lastBackgroundMouseY = 0
     private var lastBackgroundDelta = 0f
+
+    //#if MC>=26.4
+    //$$final override fun extractBackground(context: GuiGraphicsExtractor) {
+    //#else
     final override fun extractBackground(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         lastBackgroundMouseX = mouseX
         lastBackgroundMouseY = mouseY
         lastBackgroundDelta = delta
+    //#endif
         if (suppressBackground) return
         drawContexts.add(context)
+        onDrawBackground(UMatrixStack(context.pose()), 0)
         drawContexts.removeLast()
     }
-
-//    constructor(restoreCurrentGuiOnClose: Boolean, newGuiScale: GuiScale) : this(
-//        restoreCurrentGuiOnClose,
-//        newGuiScale.ordinal
-//    )
 
     fun restorePreviousScreen() {
         displayScreen(screenToRestore)
@@ -197,8 +194,8 @@ abstract class UScreen(
                 guiScaleToRestore = ZRenderLib.guiScale
             }
             ZRenderLib.guiScale = newGuiScale
-            width = ZRenderLib.getMinecraft().window.width
-            height = ZRenderLib.getMinecraft().window.height
+            width = ZRenderLib.getMinecraft().window.guiScaledWidth
+            height = ZRenderLib.getMinecraft().window.guiScaledHeight
         }
     }
 
@@ -215,15 +212,35 @@ abstract class UScreen(
         super.init()
     }
 
+    interface Renderer : AutoCloseable {
+        fun render(state: RenderState): TemporaryTextureAllocator.TextureAllocation
+    }
+
+    interface RenderState {
+        val background: Boolean
+    }
+
+    open fun uCreateRenderer(): Renderer? = null
+
+    open fun uExtractRenderState(mouseX: Int, mouseY: Int, partialTicks: Float): RenderState = throw NotImplementedError()
+
     open fun onDrawScreen(matrixStack: UMatrixStack, mouseX: Int, mouseY: Int, partialTicks: Float) {
+        superDrawScreen(matrixStack, mouseX, mouseY, partialTicks)
+    }
+
+    private fun superDrawScreen(matrixStack: UMatrixStack, mouseX: Int, mouseY: Int, partialTicks: Float) {
         withDrawContext(matrixStack) { drawContext ->
+            //#if MC>=26.4
+            //$$super.extractRenderState(drawContext)
+            //#else
             super.extractRenderState(drawContext, mouseX, mouseY, partialTicks)
+            //#endif
         }
     }
 
     open fun onKeyPressed(keyCode: Int, typedChar: Char, modifiers: KeyModifiers?) {
         if (keyCode != 0) {
-            super.keyPressed(KeyEvent(keyCode, 0, modifiers.toInt()))
+            super.keyPressed(keyEvent(keyCode, modifiers))
         }
         if (typedChar != 0.toChar()) {
             super.charTyped(CharacterEvent(typedChar.code))
@@ -232,14 +249,12 @@ abstract class UScreen(
 
     open fun onKeyReleased(keyCode: Int, typedChar: Char, modifiers: KeyModifiers?) {
         if (keyCode != 0) {
-            super.keyReleased(KeyEvent(keyCode, 0, modifiers.toInt()))
+            super.keyReleased(keyEvent(keyCode, modifiers))
         }
     }
 
     open fun onMouseClicked(mouseX: Double, mouseY: Double, mouseButton: Int) {
-        if (mouseButton == 1) {
-            lastClick = ZRenderLib.getTime()
-        }
+        lastClick = ZRenderLib.getTime()
         super.mouseClicked(MouseButtonEvent(mouseX, mouseY, MouseButtonInfo(mouseButton, lastMouseInput?.modifiers ?: 0)), lastDoubled ?: false)
     }
 
@@ -251,10 +266,6 @@ abstract class UScreen(
         super.mouseDragged(MouseButtonEvent(x, y, MouseButtonInfo(clickedButton, lastMouseInput?.modifiers ?: 0)), lastDraggedDx, lastDraggedDy)
     }
 
-    @Deprecated("Provided `delta` values have different units depending on Minecraft versions.", ReplaceWith("onMouseScrolled(mouseX, mouseY, deltaHorizontal, deltaVertical)"))
-    open fun onMouseScrolled(delta: Double) {
-        onMouseScrolled(lastScrolledX, lastScrolledY, lastScrolledDX, delta)
-    }
     open fun onMouseScrolled(mouseX: Double, mouseY: Double, deltaHorizontal: Double, deltaVertical: Double) {
         super.mouseScrolled(mouseX, mouseY, deltaHorizontal, deltaVertical)
     }
@@ -272,31 +283,16 @@ abstract class UScreen(
             drawContext.nextStratum()
             val orgProjectionMatrixBuffer = RenderSystem.getProjectionMatrixBuffer()!!
             val orgProjectionType = RenderSystem.getProjectionType()
+            //#if MC>=26.4
+            //$$super.extractBackground(drawContext)
+            //#else
             super.extractBackground(drawContext, lastBackgroundMouseX, lastBackgroundMouseY, lastBackgroundDelta)
+            //#endif
             @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
             RenderSystem.setProjectionMatrix(orgProjectionMatrixBuffer, orgProjectionType)
             drawContext.nextStratum()
         }
     }
-
-    interface Renderer : AutoCloseable {
-        fun render(state: RenderState): TemporaryTextureAllocator.TextureAllocation
-    }
-
-    interface RenderState {
-        val background: Boolean
-    }
-
-    open fun uCreateRenderer(): Renderer? = null
-
-    open fun uExtractRenderState(mouseX: Int, mouseY: Int, partialTicks: Float): RenderState = throw NotImplementedError()
-
-    val isRendererRequired: Boolean
-        //#if MC >= 26.3
-        //$$get() = true
-        //#else
-        get() = false
-        //#endif
 
     companion object {
         @JvmStatic
