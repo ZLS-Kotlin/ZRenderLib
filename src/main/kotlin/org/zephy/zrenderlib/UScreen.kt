@@ -53,13 +53,13 @@ abstract class UScreen(
 
     override fun getTitle(): Component = Component.translatable(unlocalizedName ?: "")
 
-    //#if MC>=26.4
-    //$$final override fun extractRenderState(context: GuiGraphicsExtractor) {
-    //$$    val mouseX = context.mouseX()
-    //$$    val mouseY = context.mouseY()
-    //$$    val delta = context.partialTicks()
+    //#if MC<26.4
+    //$$final override fun extractRenderState(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
     //#else
-    final override fun extractRenderState(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+    final override fun extractRenderState(context: GuiGraphicsExtractor) {
+        val mouseX = context.mouseX()
+        val mouseY = context.mouseY()
+        val delta = context.partialTicks()
     //#endif
         drawContexts.add(context)
         try {
@@ -100,12 +100,12 @@ abstract class UScreen(
 
     private fun keyEvent(keyCode: Int, modifiers: KeyModifiers?): KeyEvent {
         val org = orgKeyInput?.takeIf { it.key == keyCode }
-        //#if MC>=26.4
-        //$$return KeyEvent(keyCode, org?.keycode ?: 0, modifiers.toInt(), org?.repeat ?: false)
-        //#elseif MC>=26.3
-        return KeyEvent(keyCode, org?.keycode ?: 0, modifiers.toInt())
-        //#else
+        //#if MC<26.3
         //$$return KeyEvent(keyCode, org?.scancode ?: 0, modifiers.toInt())
+        //#elseif MC<26.4
+        //$$return KeyEvent(keyCode, org?.keycode ?: 0, modifiers.toInt())
+        //#else
+        return KeyEvent(keyCode, org?.keycode ?: 0, modifiers.toInt(), org?.repeat ?: false)
         //#endif
     }
 
@@ -170,13 +170,13 @@ abstract class UScreen(
     private var lastBackgroundMouseY = 0
     private var lastBackgroundDelta = 0f
 
-    //#if MC>=26.4
-    //$$final override fun extractBackground(context: GuiGraphicsExtractor) {
+    //#if MC<26.4
+    //$$final override fun extractBackground(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+    //$$    lastBackgroundMouseX = mouseX
+    //$$    lastBackgroundMouseY = mouseY
+    //$$    lastBackgroundDelta = delta
     //#else
-    final override fun extractBackground(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        lastBackgroundMouseX = mouseX
-        lastBackgroundMouseY = mouseY
-        lastBackgroundDelta = delta
+    final override fun extractBackground(context: GuiGraphicsExtractor) {
     //#endif
         if (suppressBackground) return
         drawContexts.add(context)
@@ -230,10 +230,10 @@ abstract class UScreen(
 
     private fun superDrawScreen(matrixStack: UMatrixStack, mouseX: Int, mouseY: Int, partialTicks: Float) {
         withDrawContext(matrixStack) { drawContext ->
-            //#if MC>=26.4
-            //$$super.extractRenderState(drawContext)
+            //#if MC<26.4
+            //$$super.extractRenderState(drawContext, mouseX, mouseY, partialTicks)
             //#else
-            super.extractRenderState(drawContext, mouseX, mouseY, partialTicks)
+            super.extractRenderState(drawContext)
             //#endif
         }
     }
@@ -283,10 +283,10 @@ abstract class UScreen(
             drawContext.nextStratum()
             val orgProjectionMatrixBuffer = RenderSystem.getProjectionMatrixBuffer()!!
             val orgProjectionType = RenderSystem.getProjectionType()
-            //#if MC>=26.4
-            //$$super.extractBackground(drawContext)
+            //#if MC<26.4
+            //$$super.extractBackground(drawContext, lastBackgroundMouseX, lastBackgroundMouseY, lastBackgroundDelta)
             //#else
-            super.extractBackground(drawContext, lastBackgroundMouseX, lastBackgroundMouseY, lastBackgroundDelta)
+            super.extractBackground(drawContext)
             //#endif
             @Suppress("NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
             RenderSystem.setProjectionMatrix(orgProjectionMatrixBuffer, orgProjectionType)

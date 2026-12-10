@@ -25,7 +25,6 @@ import net.minecraft.client.gui.navigation.ScreenRectangle
 import org.joml.Matrix3x2fStack
 import org.joml.Matrix3x2f
 import org.joml.Matrix4f
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.state.gui.BlitRenderState
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -35,7 +34,6 @@ import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.resources.Identifier
 
 //#if MC<26.3
-//$$import com.mojang.blaze3d.vertex.VertexFormat
 //$$import com.mojang.blaze3d.pipeline.BlendFunction
 //$$import com.mojang.blaze3d.textures.GpuTextureView
 //$$import com.mojang.blaze3d.pipeline.DepthStencilState
@@ -44,13 +42,28 @@ import net.minecraft.resources.Identifier
 //$$import com.mojang.blaze3d.PrimitiveTopology
 //$$import com.mojang.blaze3d.textures.AddressMode
 //$$import com.mojang.blaze3d.textures.FilterMode
+//#elseif MC<26.4
+//$$import com.mojang.renderpearl.api.textures.AddressMode
+//$$import com.mojang.renderpearl.api.textures.FilterMode
+//$$import com.mojang.blaze3d.systems.ScissorState
+//$$import com.mojang.renderpearl.api.pipeline.BlendFunction
+//$$import com.mojang.renderpearl.api.commands.RenderPass
+//$$import net.minecraft.client.renderer.DynamicGpuData
+//$$import net.minecraft.client.renderer.rendertype.LayeringTransform
+//$$import org.joml.Vector4f
+//$$import org.joml.Vector4fc
+//$$import java.util.OptionalDouble
+//$$import com.mojang.renderpearl.api.commands.CommandEncoder
+//$$import com.mojang.renderpearl.api.textures.GpuTextureView
+//$$import com.mojang.renderpearl.api.pipeline.DepthStencilState
+//$$import com.mojang.renderpearl.api.pipeline.CompareOp
+//$$import com.mojang.renderpearl.api.pipeline.BlendFactor
+//$$import com.mojang.renderpearl.api.pipeline.PrimitiveTopology
 //#else
 import com.mojang.renderpearl.api.textures.AddressMode
 import com.mojang.renderpearl.api.textures.FilterMode
-import com.mojang.renderpearl.api.vertex.VertexFormat
 import com.mojang.renderpearl.api.pipeline.BlendFunction
 import com.mojang.renderpearl.api.commands.RenderPass
-import com.mojang.blaze3d.systems.ScissorState
 import net.minecraft.client.renderer.DynamicGpuData
 import net.minecraft.client.renderer.rendertype.LayeringTransform
 import org.joml.Vector4f
@@ -62,6 +75,13 @@ import com.mojang.renderpearl.api.pipeline.DepthStencilState
 import com.mojang.renderpearl.api.pipeline.CompareOp
 import com.mojang.renderpearl.api.pipeline.BlendFactor
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology
+//#endif
+
+//#if MC<26.4
+//$$import net.minecraft.client.renderer.RenderPipelines
+//#else
+import net.minecraft.client.gui.GuiPipeline
+import net.minecraft.client.renderer.RenderPassLayouts
 //#endif
 
 object RenderUtils {
@@ -205,15 +225,30 @@ object RenderUtils {
                 val colorTextureView = mainTarget.colorTextureView
                 if (colorTextureView != null) {
                     val encoder = RenderSystem.getDevice().createCommandEncoder()
-                    val newPass = encoder.createRenderPass(
-                        { "${ZRenderLib.MOD_ID} world draws" },
-                        colorTextureView, Optional.empty(), mainTarget.depthTextureView, OptionalDouble.empty(),
-                    )
-                    try {
+                    //#if MC<26.4
+                    //$$val newPass = encoder.createRenderPass(
+                    //$$    { "${ZRenderLib.MOD_ID} world draws" },
+                    //$$    colorTextureView, Optional.empty(), mainTarget.depthTextureView, OptionalDouble.empty(),
+                    //$$)
+                    //#else
+                    val depthView = mainTarget.depthTextureView
+                    val newPass = if (depthView != null) {
+                        encoder.createRenderPass(
+                            { "${ZRenderLib.MOD_ID} world draws" },
+                            RenderPassLayouts.COLOR_DEPTH,
+                            colorTextureView, Optional.empty(), depthView, OptionalDouble.empty(),
+                        )
+                    } else {
+                        encoder.createRenderPass(
+                            { "${ZRenderLib.MOD_ID} world draws" },
+                            RenderPassLayouts.COLOR_ONLY,
+                            colorTextureView, Optional.empty(),
+                        )
+                    }
+                    //#endif
+                    newPass.use { newPass ->
                         RenderSystem.bindDefaultUniforms(newPass)
                         drawPending(buffer, newPass)
-                    } finally {
-                        newPass.close()
                     }
                 }
             }
@@ -229,14 +264,14 @@ object RenderUtils {
     //#if MC>=26.3
     private fun preparePendingLayers() {
         var untexturedCount = 0
-        for (i in 0 until pendingDraws.size) {
+        for (i in pendingDraws.indices) {
             val layer = pendingDraws[i].layer
             if (seenPendingLayers.put(layer, true) != null) continue
             val meta = PipelineBuilder.untexturedMeta(layer)
             if (meta != null) {
                 var layeringIdx = -1
-                for (j in 0 until batchLayerings.size) {
-                    if (batchLayerings[j] === meta.layering) {
+                for ([j, element] in batchLayerings.withIndex()) {
+                    if (element === meta.layering) {
                         layeringIdx = j
                         break
                     }
@@ -258,7 +293,9 @@ object RenderUtils {
 
         try {
             if (untexturedCount > 0) {
-                val scissor = ScissorState(RenderSystem.getScissorStateForRenderTypeDraws())
+                //#if MC<26.4
+                //$$val scissor = ScissorState(RenderSystem.getScissorStateForRenderTypeDraws())
+                //#endif
                 val transforms = Array(batchLayerings.size) { idx ->
                     val mv = RenderSystem.getModelViewMatrixCopy()
                     batchLayerings[idx].modifier?.accept(mv)
@@ -267,17 +304,26 @@ object RenderUtils {
                 val slices = RenderSystem.getDynamicUniforms().writeTransforms(*transforms)
                 for (i in 0 until untexturedCount) {
                     val meta = batchUntexturedMetas[i]
+                    //#if MC<26.4
+                    //$$preparedLayers[batchUntexturedLayers[i]] = PreparedRenderType(
+                    //$$    meta.name,
+                    //$$    meta.pipeline,
+                    //$$    null,
+                    //$$    slices[batchLayeringIndices[i]],
+                    //$$    scissor,
+                    //$$    emptyList(),
+                    //$$)
+                    //#else
                     preparedLayers[batchUntexturedLayers[i]] = PreparedRenderType(
                         meta.name,
-                        meta.pipeline,
-                        null,
+                        { _ -> meta.pipeline },
                         slices[batchLayeringIndices[i]],
-                        scissor,
                         emptyList(),
                     )
+                    //#endif
                 }
             }
-            for (i in 0 until batchOtherLayers.size) {
+            for (i in batchOtherLayers.indices) {
                 val layer = batchOtherLayers[i]
                 preparedLayers[layer] = layer.prepare()
             }
@@ -344,7 +390,11 @@ object RenderUtils {
         val scale = 1f / ZRenderLib.getMinecraft().window.guiScale.toFloat()
         context.guiRenderState.addGuiElement(
             BlitRenderState(
-                RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                //#if MC<26.4
+                //$$RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                //#else
+                GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
+                //#endif
                 TextureSetup.singleTexture(texture.textureView, textureSampler),
                 Matrix3x2f(context.pose()).scale(scale, scale),
                 0, 0, texture.width, texture.height,
@@ -577,14 +627,14 @@ object RenderUtils {
     }
     @JvmStatic
     fun cameraPosList(positions: List<Triple<Float, Float, Float>>) = apply {
-        for (pos in positions) {
-            cameraPos(pos.first, pos.second, pos.third)
+        for ((first, second, third) in positions) {
+            cameraPos(first, second, third)
         }
     }
     @JvmStatic
     fun cameraPosList(positions: List<Pair<Float, Float>>, zPosition: Float) = apply {
-        for (pos in positions) {
-            cameraPos(pos.first, pos.second, zPosition)
+        for ((first, second) in positions) {
+            cameraPos(first, second, zPosition)
         }
     }
 
@@ -875,13 +925,13 @@ object RenderUtils {
 
     @JvmStatic
     fun colorizeRGBA(color: Long) = apply {
-        val (r, g, b, a) = RenderColor.fromLongRGBA(color)
+        val [r, g, b, a] = RenderColor.fromLongRGBA(color)
         colorize_255(r, g, b, a)
     }
 
     @JvmStatic
     fun colorizeARGB(color: Long) = apply {
-        val (r, g, b, a) = RenderColor.fromLongARGB(color)
+        val [r, g, b, a] = RenderColor.fromLongARGB(color)
         colorize_255(r, g, b, a)
     }
 
@@ -926,13 +976,13 @@ object RenderUtils {
 
     @JvmStatic
     fun colorRGBA(color: Long) = apply {
-        val (r, g, b, a) = RenderColor.fromLongRGBA(color).getIntComponentsRGBA()
+        val [r, g, b, a] = RenderColor.fromLongRGBA(color).getIntComponentsRGBA()
         color_255(r, g, b, a)
     }
 
     @JvmStatic
     fun colorARGB(color: Long) = apply {
-        val (r, g, b, a) = RenderColor.fromLongARGB(color)
+        val [r, g, b, a] = RenderColor.fromLongARGB(color)
         color_255(r, g, b, a)
     }
 
@@ -953,7 +1003,7 @@ object RenderUtils {
     @JvmStatic
     @JvmOverloads
     fun getRainbow(step: Float, speed: Float = 1f): Long {
-        val (r, g, b) = getRainbowColors(step, speed)
+        val [r, g, b] = getRainbowColors(step, speed)
         return RenderColor(r, g, b).getLong()
     }
 
@@ -1063,7 +1113,11 @@ object RenderUtils {
     }
 
     private fun containsNewline(text: Component): Boolean =
-        text.visit<Boolean>({ content -> if ('\n' in content) Optional.of(true) else Optional.empty() }).isPresent
+        //#if MC<26.4
+        //$$text.visit { content -> if ('\n' in content) Optional.of(true) else Optional.empty() }.isPresent
+        //#else
+        text.visitUnbounded { content -> if ('\n' in content) Optional.of(true) else Optional.empty() }.isPresent
+        //#endif
 
     private fun computeSplitTextUnsuspended(text: Component, maxWidth: Int): TextLines {
         val textRenderer = getTextRenderer()
@@ -1078,7 +1132,11 @@ object RenderUtils {
 
         val textLines = wrappedLines.map { visitable ->
             val builder = Component.empty()
-            visitable.visit({ style, content ->
+            //#if MC<26.4
+            //$$visitable.visit({ style, content ->
+            //#else
+            visitable.visitUnbounded({ style, content ->
+            //#endif
                 builder.append(Component.literal(content).setStyle(style))
                 Optional.empty<Unit>()
             }, Style.EMPTY)
@@ -1105,8 +1163,8 @@ object RenderUtils {
         )
     }
     fun blendColorsRGBA(color1: RenderColor, color2: RenderColor): RenderColor {
-        val (r1, g1, b1, a1) = color1.getIntComponentsRGBA()
-        val (r2, g2, b2, a2) = color2.getIntComponentsRGBA()
+        val [r1, g1, b1, a1] = color1.getIntComponentsRGBA()
+        val [r2, g2, b2, a2] = color2.getIntComponentsRGBA()
         return RenderColor(
             (r1 + r2) / 2,
             (g1 + g2) / 2,
@@ -1385,15 +1443,21 @@ object RenderUtils {
         flush()
 
         val encoder = RenderSystem.getDevice().createCommandEncoder()
-        val pass = encoder.createRenderPass({ label }, colorTextureView, clearColor, depthTextureView, clearDepth)
+        //#if MC<26.4
+        //$$val pass = encoder.createRenderPass({ label }, colorTextureView, clearColor, depthTextureView, clearDepth)
+        //#else
+        val pass = if (depthTextureView != null) {
+            encoder.createRenderPass({ label }, RenderPassLayouts.COLOR_DEPTH, colorTextureView, clearColor, depthTextureView, clearDepth)
+        } else {
+            encoder.createRenderPass({ label }, RenderPassLayouts.COLOR_ONLY, colorTextureView, clearColor)
+        }
+        //#endif
         activeRenderPass = pass
         activePassState = ActivePass(pass, encoder, label, colorTextureView, depthTextureView)
         try {
             block(pass)
         } finally {
-            activePassState?.let { current ->
-                current.pass.close()
-            }
+            activePassState?.pass?.close()
             activeRenderPass = null
             activePassState = null
         }
@@ -1409,9 +1473,21 @@ object RenderUtils {
         val result = block()
 
         val encoder = RenderSystem.getDevice().createCommandEncoder()
-        val pass = encoder.createRenderPass(
-            { state.label }, state.colorTextureView, Optional.empty(), state.depthTextureView, OptionalDouble.empty(),
-        )
+        //#if MC<26.4
+        //$$val pass = encoder.createRenderPass(
+        //$$    { state.label }, state.colorTextureView, Optional.empty(), state.depthTextureView, OptionalDouble.empty(),
+        //$$)
+        //#else
+        val pass = if (state.depthTextureView != null) {
+            encoder.createRenderPass(
+                { state.label }, RenderPassLayouts.COLOR_DEPTH, state.colorTextureView, Optional.empty(), state.depthTextureView, OptionalDouble.empty(),
+            )
+        } else {
+            encoder.createRenderPass(
+                { state.label }, RenderPassLayouts.COLOR_ONLY, state.colorTextureView, Optional.empty(),
+            )
+        }
+        //#endif
         activeRenderPass = pass
         activePassState = state.copy(pass = pass, encoder = encoder)
 

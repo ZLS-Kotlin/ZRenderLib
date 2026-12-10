@@ -10,15 +10,21 @@ import org.joml.Matrix3x2f
 
 //#if MC<26.3
 //$$import com.mojang.blaze3d.pipeline.RenderPipeline
+//#elseif MC<26.4
+//$$import com.mojang.renderpearl.api.pipeline.RenderPipeline
 //#else
-import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import net.minecraft.client.gui.GuiPipeline
 //#endif
 
 open class GUIRenderState(
     val matrix: Matrix3x2f,
     val vertices: FloatArray,
     val color: Int,
-    val pipeline: RenderPipeline,
+    //#if MC<26.4
+    //$$val pipeline: RenderPipeline,
+    //#else
+    val pipeline: GuiPipeline,
+    //#endif
     val scissorArea: ScreenRectangle?,
 ) : GuiElementRenderState {
     private val bounds = computeBounds()
@@ -39,7 +45,11 @@ open class GUIRenderState(
         )
     }
 
-    override fun pipeline(): RenderPipeline = pipeline
+    //#if MC<26.4
+    //$$override fun pipeline(): RenderPipeline = pipeline
+    //#else
+    override fun pipeline(): GuiPipeline = pipeline
+    //#endif
     override fun textureSetup(): TextureSetup = TextureSetup.noTexture()
     override fun scissorArea(): ScreenRectangle? = scissorArea
     override fun bounds(): ScreenRectangle? = bounds

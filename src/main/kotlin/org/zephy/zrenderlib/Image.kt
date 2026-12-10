@@ -5,11 +5,17 @@ import java.io.File
 import javax.imageio.ImageIO
 
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.texture.DynamicTexture
 import com.mojang.blaze3d.platform.NativeImage
 import net.minecraft.resources.Identifier
 import org.lwjgl.system.MemoryUtil
 import java.util.UUID
+
+//#if MC<26.4
+//$$import net.minecraft.client.renderer.texture.DynamicTexture
+//#else
+import net.minecraft.client.renderer.texture.ExternalTextureProvider
+import net.minecraft.client.renderer.texture.TextureResources
+//#endif
 
 class Image(var image: BufferedImage?) {
     private var texture: Texture? = null
@@ -27,7 +33,11 @@ class Image(var image: BufferedImage?) {
     }
 
     fun getIdentifier(): Identifier? = identifier
-    fun getTexture(): DynamicTexture? = texture?.texture
+    //#if MC<26.4
+    //$$fun getTexture(): DynamicTexture? = texture?.texture
+    //#else
+    fun getTexture(): TextureResources? = texture?.texture
+    //#endif
 
     fun isReady(): Boolean = texture != null
     private val textureWidth = image?.width ?: 0
@@ -44,7 +54,11 @@ class Image(var image: BufferedImage?) {
         if (identifier == null) {
             identifier = Identifier.fromNamespaceAndPath(ZRenderLib.MOD_ID, texture!!.uniqueName)
         }
-        ZRenderLib.getMinecraft().textureManager.register(identifier!!, texture!!.texture)
+        //#if MC<26.4
+        //$$ZRenderLib.getMinecraft().textureManager.register(identifier!!, texture!!.texture)
+        //#else
+        ZRenderLib.getMinecraft().textureManager.registerProvider(identifier!!, ExternalTextureProvider(texture!!.texture))
+        //#endif
     }
 
     fun destroy() {
@@ -65,7 +79,11 @@ class Image(var image: BufferedImage?) {
         if (identifier == null) {
             identifier = Identifier.fromNamespaceAndPath(ZRenderLib.MOD_ID, "image${nextIdentifierIndex++}")
             texture?.let {
-                ZRenderLib.getMinecraft().textureManager.register(identifier!!, it.texture)
+                //#if MC<26.4
+                //$$ZRenderLib.getMinecraft().textureManager.register(identifier!!, it.texture)
+                //#else
+                ZRenderLib.getMinecraft().textureManager.registerProvider(identifier!!, ExternalTextureProvider(it.texture))
+                //#endif
             }
         }
         return identifier!!
@@ -110,7 +128,7 @@ class Image(var image: BufferedImage?) {
         height: Float? = null,
         color: Long = RenderUtils.WHITE,
     ) = apply {
-        val (drawWidth, drawHeight) = getImageSize(width, height)
+        val [drawWidth, drawHeight] = getImageSize(width, height)
         if (texture == null) return@apply
         GUIRenderer.drawImage(
             drawContext,
@@ -118,7 +136,11 @@ class Image(var image: BufferedImage?) {
         )
     }
 
-    data class Texture(val texture: DynamicTexture, val uniqueName: String)
+    //#if MC<26.4
+    //$$data class Texture(val texture: DynamicTexture, val uniqueName: String)
+    //#else
+    data class Texture(val texture: TextureResources, val uniqueName: String)
+    //#endif
 
     companion object {
         private var nextIdentifierIndex = 0
@@ -145,7 +167,11 @@ class Image(var image: BufferedImage?) {
             }
 
             val uniqueName = "image-${UUID.randomUUID()}"
-            return Texture(DynamicTexture({ "${ZRenderLib.MOD_ID}:$uniqueName" }, nativeImage), uniqueName)
+            //#if MC<26.4
+            //$$return Texture(DynamicTexture({ "${ZRenderLib.MOD_ID}:$uniqueName" }, nativeImage), uniqueName)
+            //#else
+            return Texture(TextureResources.from2dImage({ "${ZRenderLib.MOD_ID}:$uniqueName" }, nativeImage), uniqueName)
+            //#endif
         }
     }
 }

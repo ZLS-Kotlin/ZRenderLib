@@ -13,11 +13,16 @@ import java.util.Optional
 //$$import com.mojang.blaze3d.GpuFormat
 //$$import com.mojang.blaze3d.pipeline.RenderPipeline
 //$$import com.mojang.blaze3d.pipeline.BlendFunction
+//#elseif MC<26.4
+//$$import com.mojang.renderpearl.api.pipeline.ColorTargetState
+//$$import com.mojang.renderpearl.api.pipeline.DepthStencilState
+//$$import com.mojang.renderpearl.api.GpuFormat
+//$$import com.mojang.renderpearl.api.pipeline.RenderPipeline
+//$$import com.mojang.renderpearl.api.pipeline.BlendFunction
 //#else
 import com.mojang.renderpearl.api.pipeline.ColorTargetState
 import com.mojang.renderpearl.api.pipeline.DepthStencilState
-import com.mojang.renderpearl.api.GpuFormat
-import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.renderpearl.api.pipeline.BlendFunction
 //#endif
 
@@ -98,7 +103,11 @@ class PipelineBuilder private constructor(
         return layers.getOrPut(state) {
             val pipe = pipeline(state)
             val fullName = "${ZRenderLib.MOD_ID}/custom/layers/${state.name}"
-            val setup = RenderSetup.builder(pipe)
+            //#if MC<26.4
+            //$$val setup = RenderSetup.builder(pipe)
+            //#else
+            val setup = RenderSetup.nonOitBuilder(pipe)
+            //#endif
             state.textureIdentifier?.let { setup.withTexture("Sampler0", it) }
             state.layering?.let { setup.setLayeringTransform(it) }
             val renderType = RenderType.create(fullName, setup.createRenderSetup())
@@ -146,7 +155,11 @@ class PipelineBuilder private constructor(
                 .withLocation("${ZRenderLib.MOD_ID}/custom/pipelines/${state.name}")
                 .withVertexBinding(0, state.vertexFormat.toMC())
                 .withPrimitiveTopology(state.drawMode.toMC())
-                .withColorTargetState(0, ColorTargetState(state.blend, GpuFormat.RGBA8_UNORM, 15))
+                //#if MC<26.4
+                //$$.withColorTargetState(0, ColorTargetState(state.blend, GpuFormat.RGBA8_UNORM, 15))
+                //#else
+                .withColorTargetState(0, ColorTargetState(state.blend, ColorTargetState.WRITE_ALL))
+                //#endif
                 .withDepthStencilState(state.depth)
             state.cull?.let(builder::withCull)
             builder.build()

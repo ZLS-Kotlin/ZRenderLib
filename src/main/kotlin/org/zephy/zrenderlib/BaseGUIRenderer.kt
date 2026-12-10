@@ -24,13 +24,26 @@ import com.mojang.renderpearl.api.textures.AddressMode
 import com.mojang.renderpearl.api.textures.FilterMode
 //#endif
 
+//#if MC>=26.4
+import net.minecraft.client.gui.GuiPipeline
+//#endif
+
 abstract class BaseGUIRenderer {
-    private val colorPipeline by lazy(LazyThreadSafetyMode.NONE) {
-        RenderPipelines.QUADS().setLocation("gui_quads").setDepthTestFunction(null).build()
+    //#if MC<26.4
+    //$$private val colorPipeline by lazy(LazyThreadSafetyMode.NONE) {
+    //$$    RenderPipelines.QUADS().setLocation("gui_quads").setDepthTestFunction(null).build()
+    //$$}
+    //$$private val texturedPipeline by lazy(LazyThreadSafetyMode.NONE) {
+    //$$    RenderPipelines.TEXTURED_QUADS().setLocation("gui_textured_quads").setDepthTestFunction(null).build()
+    //$$}
+    //#else
+    private val colorPipeline: GuiPipeline by lazy(LazyThreadSafetyMode.NONE) {
+        GuiPipeline.of { RenderPipelines.QUADS().setLocation("gui_quads").setDepthTestFunction(null).build() }
     }
-    private val texturedPipeline by lazy(LazyThreadSafetyMode.NONE) {
-        RenderPipelines.TEXTURED_QUADS().setLocation("gui_textured_quads").setDepthTestFunction(null).build()
+    private val texturedPipeline: GuiPipeline by lazy(LazyThreadSafetyMode.NONE) {
+        GuiPipeline.of { RenderPipelines.TEXTURED_QUADS().setLocation("gui_textured_quads").setDepthTestFunction(null).build() }
     }
+    //#endif
     private val imageSampler by lazy(LazyThreadSafetyMode.NONE) {
         RenderSystem.getSamplerCache().getSampler(
             AddressMode.CLAMP_TO_EDGE,
@@ -512,14 +525,12 @@ abstract class BaseGUIRenderer {
         color: Long = RenderUtils.colorized ?: RenderUtils.WHITE,
     ) {
         if ((color and 0xFFL) == 0L) return
-        val x1 = xPosition
         val x2 = xPosition + width
-        val y1 = yPosition
         val y2 = yPosition + height
         val scissor = drawContext.scissorStack.peek()
         val matrix = RenderUtils.guiMatrix(drawContext)
-        if (scissor != null && isClippedByScissor(matrix, scissor, x1, y1, x2, y2)) return
-        addShape(drawContext, matrix, scissor, floatArrayOf(x1, y1, x1, y2, x2, y2, x2, y1), color)
+        if (scissor != null && isClippedByScissor(matrix, scissor, xPosition, yPosition, x2, y2)) return
+        addShape(drawContext, matrix, scissor, floatArrayOf(xPosition, yPosition, xPosition, y2, x2, y2, x2, yPosition), color)
     }
 
     @JvmOverloads
@@ -609,8 +620,8 @@ abstract class BaseGUIRenderer {
         val trig = if (r > 0f && flatCorners != RenderUtils.ALL_FLAT_CORNERS) quarterTrig(segmentCount) else null
         var count = 0
 
-        edges[count * 2] = x2 - r
-        edges[count * 2 + 1] = y1
+        edges[0] = x2 - r
+        edges[1] = y1
         count++
 
         // Top-Right (270..360): cos(270+a)=sin(a), sin(270+a)=-cos(a)
@@ -793,7 +804,7 @@ abstract class BaseGUIRenderer {
         val bottomLeft = RenderUtils.rgbaToArgb(bottomLeftColor)
         val bottomRight = RenderUtils.rgbaToArgb(bottomRightColor)
 
-        val (vertices, colors) = when (direction) {
+        val [vertices, colors] = when (direction) {
             RenderUtils.GradientDirection.TOP_TO_BOTTOM,
             RenderUtils.GradientDirection.RIGHT_TO_LEFT,
             RenderUtils.GradientDirection.TOP_RIGHT_TO_BOTTOM_LEFT ->
@@ -1053,7 +1064,7 @@ abstract class BaseGUIRenderer {
     ) {
         val texture = image.getTexture() ?: return
         if ((color and 0xFFL) == 0L) return
-        val (drawWidth, drawHeight) = image.getImageSize(width, height)
+        val [drawWidth, drawHeight] = image.getImageSize(width, height)
         val x2 = xPosition + drawWidth
         val y2 = yPosition + drawHeight
         val scissor = drawContext.scissorStack.peek()
@@ -1068,7 +1079,11 @@ abstract class BaseGUIRenderer {
                 RenderUtils.rgbaToArgb(color),
                 texturedPipeline,
                 scissor,
-                TextureSetup.singleTexture(texture.textureView, imageSampler),
+                //#if MC<26.4
+                //$$TextureSetup.singleTexture(texture.textureView, imageSampler),
+                //#else
+                TextureSetup.singleTexture(texture.textureView(), imageSampler),
+                //#endif
             )
         )
     }

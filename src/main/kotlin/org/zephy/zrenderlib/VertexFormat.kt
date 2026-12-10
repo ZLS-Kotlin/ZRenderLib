@@ -2,10 +2,10 @@ package org.zephy.zrenderlib
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 
-//#if MC<26.3
-//$$import com.mojang.blaze3d.vertex.VertexFormat
+//#if MC==26.3
+//$$import com.mojang.renderpearl.api.vertex.VertexFormat
 //#else
-import com.mojang.renderpearl.api.vertex.VertexFormat
+import com.mojang.blaze3d.vertex.VertexFormat
 //#endif
 
 enum class VertexFormat(private val mcValue: VertexFormat) {
